@@ -45,8 +45,7 @@ def getSubConfDir():
 
 
 def getInitDTpl():
-    path = getPluginDir() + "/init.d/" + getPluginName() + ".tpl"
-    return path
+    return mw.getPluginInitdTpl(getPluginName())
 
 
 def status():

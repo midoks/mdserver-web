@@ -56,9 +56,7 @@ def getImportDir():
 
 
 def getInitDFile():
-    if app_debug:
-        return '/tmp/' + getPluginName()
-    return '/etc/init.d/' + getPluginName()
+    return mw.getPluginInitdSysFile(getPluginName())
 
 
 def getConf():
@@ -122,8 +120,7 @@ def setConfig(config_data):
     return True
 
 def getInitDTpl():
-    path = getPluginDir() + "/init.d/" + getPluginName() + ".tpl"
-    return path
+    return mw.getPluginInitdTpl(getPluginName())
 
 
 def getConfIp():

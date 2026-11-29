@@ -677,14 +677,26 @@ function autoHeight() {
 	$(".main-content").css("min-height", a);
 }
 
-function showMsg(msg, callback ,icon, time){
+/**
+ * 统一消息提示(默认转义)
+ * 后端消息里可能包含用户可控内容(如任务名/库名), layui 会按 HTML 渲染,
+ * 因此这里默认做 HTML 转义, 仅保留 <br> 换行, 防止存储型 XSS。
+ * 确实需要渲染可信 HTML 的调用方, 使用 showMsgHtml() 或传 allowHtml=true。
+ */
+function showMsg(msg, callback ,icon, time, allowHtml){
 
 	if (typeof time == 'undefined'){
 		time = 2000;
 	}
 
-	if (typeof icon == 'undefined'){
+	if (typeof icon == 'undefined' || icon === null){
 		icon = {};
+	}
+
+	// 统一由 layer.msg 的全局拦截做安全处理(见文件末尾 sanitizeMsgHtml),
+	// 这里仅传递是否允许渲染可信 HTML 的开关
+	if (allowHtml){
+		icon = $.extend({}, icon, { allowHtml: true });
 	}
 
 	var loadT = layer.msg(msg, icon);
@@ -694,6 +706,11 @@ function showMsg(msg, callback ,icon, time){
 			callback();
 		}
 	}, time);
+}
+
+// 允许渲染后端可信 HTML 的提示(仅用于确定来源安全的场景)
+function showMsgHtml(msg, callback, icon, time){
+	showMsg(msg, callback, icon, time, true);
 }
 
 function openPath(a) {
@@ -2995,3 +3012,105 @@ $(function() {
 $(window).resize(function() {
 	autoHeight();
 });
+
+/**
+ * 统一收敛 layer.msg / layer.confirm 的消息渲染。
+ * 面板中大量直接调用 layer.msg(rdata.msg) / layer.confirm(msg), 内容可能包含
+ * 用户可控数据(任务名、库名、站点名等), 而 layui 默认按 HTML 渲染, 存在存储型 XSS。
+ * 这里在全局入口做一次白名单净化: 保留常用排版标签, 移除事件属性、javascript:
+ * 链接和危险样式, 其余标签降级为纯文本。需要完全跳过净化时传 { allowHtml: true }。
+ */
+function sanitizeMsgHtml(msg){
+	if (typeof msg === 'number'){
+		msg = String(msg);
+	}
+	if (typeof msg !== 'string'){
+		return msg;
+	}
+
+	// 不支持 DOMParser 时退化为纯文本转义, 仅保留换行
+	var fallback = htmlEncode(msg).replace(/&lt;br\s*\/?&gt;/gi, '<br>');
+	if (typeof DOMParser === 'undefined'){
+		return fallback;
+	}
+
+	var allowTags = {
+		BR: 1, P: 1, SPAN: 1, DIV: 1, A: 1, IMG: 1, HR: 1, B: 1, STRONG: 1,
+		I: 1, EM: 1, FONT: 1, PRE: 1, CODE: 1, UL: 1, OL: 1, LI: 1,
+		TABLE: 1, THEAD: 1, TBODY: 1, TR: 1, TD: 1, TH: 1
+	};
+	var allowAttrs = {
+		id: 1, style: 1, class: 1, src: 1, width: 1, height: 1,
+		align: 1, color: 1, size: 1, target: 1, href: 1
+	};
+
+	try {
+		var doc = new DOMParser().parseFromString('<div id="__mw_msg_root__">' + msg + '</div>', 'text/html');
+		var root = doc.getElementById('__mw_msg_root__');
+		if (!root){
+			return fallback;
+		}
+
+		var nodes = root.querySelectorAll('*');
+		for (var i = 0; i < nodes.length; i++){
+			var el = nodes[i];
+			if (!allowTags[el.tagName]){
+				// 非白名单标签整体降级为文本, 避免 script/iframe/svg 等被执行
+				if (el.parentNode){
+					el.parentNode.replaceChild(doc.createTextNode(el.textContent || ''), el);
+				}
+				continue;
+			}
+			for (var j = el.attributes.length - 1; j >= 0; j--){
+				var attr = el.attributes[j];
+				var name = attr.name.toLowerCase();
+				var val = attr.value || '';
+				var bad = !allowAttrs[name] || name.indexOf('on') === 0;
+				if (!bad && (name === 'href' || name === 'src')){
+					// 去掉空白/控制字符后再判断, 防止 java\tscript: 之类绕过
+					var norm = val.replace(/[\u0000-\u0020\u00a0]+/g, '').toLowerCase();
+					if (norm.indexOf('javascript:') === 0 || norm.indexOf('vbscript:') === 0 || norm.indexOf('data:') === 0){
+						bad = true;
+					}
+				}
+				if (!bad && name === 'style' && /url\s*\(|expression\s*\(|javascript\s*:|@import|\\/i.test(val)){
+					bad = true;
+				}
+				if (bad){
+					el.removeAttribute(attr.name);
+				}
+			}
+		}
+		return root.innerHTML;
+	} catch (e) {
+		return fallback;
+	}
+}
+
+(function(){
+	if (typeof layer === 'undefined' || layer.__mwMsgPatched){
+		return;
+	}
+	layer.__mwMsgPatched = true;
+
+	var _msg = layer.msg;
+	var _confirm = layer.confirm;
+
+	function prepare(content, options){
+		if (options && options.allowHtml){
+			try {
+				delete options.allowHtml;
+			} catch (e) {}
+			return content;
+		}
+		return sanitizeMsgHtml(content);
+	}
+
+	layer.msg = function(content, options, end){
+		return _msg.call(layer, prepare(content, options), options, end);
+	};
+
+	layer.confirm = function(content, options, yes, cancel){
+		return _confirm.call(layer, prepare(content, options), options, yes, cancel);
+	};
+})();

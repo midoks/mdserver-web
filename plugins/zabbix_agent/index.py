@@ -38,16 +38,11 @@ def getInitDFile():
 
 
 def getInitDTpl():
-    path = getPluginDir() + "/init.d/" + getPluginName() + ".tpl"
-    return path
+    return mw.getPluginInitdTpl(getPluginName())
 
 
 def getPidFile():
-    file = getConf()
-    content = mw.readFile(file)
-    rep = r'pidfile\s*(.*)'
-    tmp = re.search(rep, content)
-    return tmp.groups()[0].strip()
+    return mw.getPidFileFromConf(getConf())
 
 def status():
     cmd = "ps -ef|grep zabbix_agentd |grep -v grep | grep -v python | grep -v mdserver-web | awk '{print $2}'"

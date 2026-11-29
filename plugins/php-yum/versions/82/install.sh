@@ -16,7 +16,7 @@ PHP_VER=82
 Install_php()
 {
 #------------------------ install start ------------------------------------#
-yum install -y php82 php82-php-fpm 
+yum install -y php${PHP_VER} php${PHP_VER}-php-fpm
 if [ "$?" = "0" ];then
 	mkdir -p $serverPath/php-yum/${PHP_VER}
 fi
@@ -26,7 +26,7 @@ fi
 
 Uninstall_php()
 {
-	yum remove -y php82 php82-php-fpm php82-*
+	yum remove -y php${PHP_VER} php${PHP_VER}-php-fpm php${PHP_VER}-*
 	rm -rf $serverPath/php-yum/${PHP_VER}
 	echo "卸载php-${version}..."
 }

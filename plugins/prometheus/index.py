@@ -31,14 +31,7 @@ def getServerDir():
 
 
 def getInitDFile():
-    current_os = mw.getOs()
-    if current_os == 'darwin':
-        return '/tmp/' + getPluginName()
-
-    if current_os.startswith('freebsd'):
-        return '/etc/rc.d/' + getPluginName()
-
-    return '/etc/init.d/' + getPluginName()
+    return mw.getPluginInitdFile(getPluginName())
 
 
 def getConf():
@@ -47,16 +40,11 @@ def getConf():
 
 
 def getInitDTpl():
-    path = getPluginDir() + "/init.d/" + getPluginName() + ".tpl"
-    return path
+    return mw.getPluginInitdTpl(getPluginName())
 
 
 def getPidFile():
-    file = getConf()
-    content = mw.readFile(file)
-    rep = r'pidfile\s*(.*)'
-    tmp = re.search(rep, content)
-    return tmp.groups()[0].strip()
+    return mw.getPidFileFromConf(getConf())
 
 def status():
     cmd = "ps -ef|grep prometheus |grep -v grep | grep -v python | grep -v mdserver-web | awk '{print $2}'"

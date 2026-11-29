@@ -56,6 +56,21 @@ def getTempLoginByToken(token,
     data = mw.M('temp_login').where('token=?', (token,)).field(__FIELD).order('id asc').find()
     return data
 
+def consumeTempLoginByToken(token, login_addr=''):
+    '''
+    原子占用临时登录令牌(一次性使用)
+    仅当 state=0 且 login_time=0 时才更新, 返回受影响行数
+    返回 1 表示本次请求成功占用该令牌, 并发/重放时只有一个请求能成功
+    '''
+    stime = int(time.time())
+    return mw.M('temp_login').where(
+        'token=? and state=0 and login_time=0', (token,)
+    ).update({
+        'login_time': stime,
+        'state': 1,
+        'login_addr': login_addr,
+    })
+
 def deleteTempLoginById(id) :
     return mw.M('temp_login').where('id=?', (id,)).delete()
 

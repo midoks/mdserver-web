@@ -70,9 +70,7 @@ def getServerDir():
 
 
 def getInitDFile():
-    if app_debug:
-        return '/tmp/' + getPluginName()
-    return '/etc/init.d/' + getPluginName()
+    return mw.getPluginInitdSysFile(getPluginName())
 
 def getBackupDir():
     bk_path = mw.getBackupDir() + "/database/postgresql"
@@ -1938,7 +1936,7 @@ def pgBack():
     tag = "%d_%d" % (os.getpid(), int(time.time()))
     stderr_log = '/tmp/pg_dump_%s_stderr.log' % tag
     exit_code_file = '/tmp/pg_dump_%s_exit_code' % tag
-    open(stderr_log, 'w').close()
+    mw.clearFile(stderr_log)
 
     # --- 组装命令: bash -c 把整个管道包在同一个 bash 进程里 ---
     pg_dump_inner = '{} {} {} -U postgres -h {} -p {} 2>>{}'.format(

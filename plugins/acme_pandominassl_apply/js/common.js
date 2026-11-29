@@ -171,7 +171,7 @@ function emailList(page, search){
             list += '<td>' + htmlEncode(rdata.data[i]['addr']) +'</td>';
             list += '<td>' + htmlEncode(rdata.data[i]['remark']) +'</td>';
             list += '<td style="text-align:right">';
-            list += '<a href="javascript:;" class="btlink" onclick="emailDel(\''+rdata.data[i]['id']+'\',\''+rdata.data[i]['addr']+'\')" title="删除">删除</a>' +
+            list += '<a href="javascript:;" class="btlink" onclick="emailDel(\''+jsEncode(rdata.data[i]['id'])+'\',\''+jsEncode(rdata.data[i]['addr'])+'\')" title="删除">删除</a>' +
                     '</td>';
             list += '</tr>';
         }
@@ -442,7 +442,7 @@ function dnsapiList(page, search){
 
             list += '<td style="text-align:right">';
             list += '<a href="javascript:;" index="'+i+'" class="btlink edit" title="编辑">编辑</a> | ';
-            list += '<a href="javascript:;" class="btlink" onclick="dnsapiDel(\''+rdata.data[i]['id']+'\',\''+rdata.data[i]['name']+'\')" title="删除">删除</a>';
+            list += '<a href="javascript:;" class="btlink" onclick="dnsapiDel(\''+jsEncode(rdata.data[i]['id'])+'\',\''+jsEncode(rdata.data[i]['name'])+'\')" title="删除">删除</a>';
             list += '</td></tr>';
         }
 
@@ -518,7 +518,7 @@ function domainIdCmd(id){
             btn:["复制","取消"],
             content: '<div class="pd15">\
                         <div class="divtable">\
-                            <pre class="layui-code">'+rdata.data+'</pre>\
+                            <pre class="layui-code">'+htmlEncode(rdata.data)+'</pre>\
                         </div>\
                     </div>',
             success:function(){
@@ -543,7 +543,7 @@ function domainHookCmd(){
             btn:["复制","取消"],
             content: '<div class="pd15">\
                         <div class="divtable">\
-                            <pre class="layui-code">'+rdata.data+'</pre>\
+                            <pre class="layui-code">'+htmlEncode(rdata.data)+'</pre>\
                         </div>\
                     </div>',
             success:function(){
@@ -568,7 +568,7 @@ function syncCfCmd(){
             btn:["复制","取消"],
             content: '<div class="pd15">\
                         <div class="divtable">\
-                            <pre class="layui-code">'+rdata.data+'</pre>\
+                            <pre class="layui-code">'+htmlEncode(rdata.data)+'</pre>\
                         </div>\
                     </div>',
             success:function(){
@@ -593,7 +593,7 @@ function syncDnsPodCmd(){
             btn:["复制","取消"],
             content: '<div class="pd15">\
                         <div class="divtable">\
-                            <pre class="layui-code">'+rdata.data+'</pre>\
+                            <pre class="layui-code">'+htmlEncode(rdata.data)+'</pre>\
                         </div>\
                     </div>',
             success:function(){
@@ -663,9 +663,9 @@ function domainAdd(row){
                 var rdata = $.parseJSON(data.data);
                 for (var i = 0; i < rdata.length; i++) {
                     if (option_dnsapi_id == rdata[i]['id']){
-                        dnsapi_id_html += "<option value='"+rdata[i]['id']+"' val='"+rdata[i]['val']+"' selected>"+rdata[i]['name']+"</option>";
+                        dnsapi_id_html += "<option value='"+htmlEncode(rdata[i]['id'])+"' val='"+htmlEncode(rdata[i]['val'])+"' selected>"+htmlEncode(rdata[i]['name'])+"</option>";
                     } else {
-                        dnsapi_id_html += "<option value='"+rdata[i]['id']+"' val='"+rdata[i]['val']+"'>"+rdata[i]['name']+"</option>";
+                        dnsapi_id_html += "<option value='"+htmlEncode(rdata[i]['id'])+"' val='"+htmlEncode(rdata[i]['val'])+"'>"+htmlEncode(rdata[i]['name'])+"</option>";
                     }
                 }
 
@@ -747,7 +747,7 @@ function domainList(page, search){
             list += '<td style="text-align:right">';
             list += '<a href="javascript:;" index="'+i+'" class="btlink cmd" title="命令">命令</a> | ';
             list += '<a href="javascript:;" index="'+i+'" class="btlink edit" title="编辑">编辑</a> | ';
-            list += '<a href="javascript:;" class="btlink" onclick="domainDel(\''+rdata.data[i]['id']+'\',\''+rdata.data[i]['domain']+'\')" title="删除">删除</a>';
+            list += '<a href="javascript:;" class="btlink" onclick="domainDel(\''+jsEncode(rdata.data[i]['id'])+'\',\''+jsEncode(rdata.data[i]['domain'])+'\')" title="删除">删除</a>';
             list += '</td></tr>';
         }
 

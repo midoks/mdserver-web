@@ -283,10 +283,7 @@ class backupTools:
         start_time = time.time()
 
         # 清空 stderr 日志
-        try:
-            open(pg_dump_stderr, 'w').close()
-        except Exception:
-            pass
+        mw.clearFile(pg_dump_stderr)
 
         mw.execShell(cmd)
         out_time = time.time() - start_time

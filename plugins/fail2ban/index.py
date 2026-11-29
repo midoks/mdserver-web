@@ -37,14 +37,7 @@ def getServerDir():
 
 
 def getInitDFile():
-    current_os = mw.getOs()
-    if current_os == 'darwin':
-        return '/tmp/' + getPluginName()
-
-    if current_os.startswith('freebsd'):
-        return '/etc/rc.d/' + getPluginName()
-
-    return '/etc/init.d/' + getPluginName()
+    return mw.getPluginInitdFile(getPluginName())
 
 
 def getConf():
@@ -58,8 +51,7 @@ def getConfTpl():
 
 
 def getInitDTpl():
-    path = getPluginDir() + "/init.d/" + getPluginName() + ".tpl"
-    return path
+    return mw.getPluginInitdTpl(getPluginName())
 
 
 def configTpl():
@@ -197,55 +189,15 @@ def reload():
 
 
 def initdStatus():
-    current_os = mw.getOs()
-    if current_os == 'darwin':
-        return "Apple Computer does not support"
-
-    if current_os.startswith('freebsd'):
-        initd_bin = getInitDFile()
-        if os.path.exists(initd_bin):
-            return 'ok'
-
-    shell_cmd = 'systemctl status ' + \
-        getPluginName() + ' | grep loaded | grep "enabled;"'
-    data = mw.execShell(shell_cmd)
-    if data[0] == '':
-        return 'fail'
-    return 'ok'
+    return mw.getPluginInitdStatus(getPluginName())
 
 
 def initdInstall():
-    current_os = mw.getOs()
-    if current_os == 'darwin':
-        return "Apple Computer does not support"
-
-    # freebsd initd install
-    if current_os.startswith('freebsd'):
-        import shutil
-        source_bin = initDreplace()
-        initd_bin = getInitDFile()
-        shutil.copyfile(source_bin, initd_bin)
-        mw.execShell('chmod +x ' + initd_bin)
-        mw.execShell('sysrc ' + getPluginName() + '_enable="YES"')
-        return 'ok'
-
-    mw.execShell('systemctl enable ' + getPluginName())
-    return 'ok'
+    return mw.installPluginInitd(getPluginName(), initDreplace)
 
 
 def initdUinstall():
-    current_os = mw.getOs()
-    if current_os == 'darwin':
-        return "Apple Computer does not support"
-
-    if current_os.startswith('freebsd'):
-        initd_bin = getInitDFile()
-        os.remove(initd_bin)
-        mw.execShell('sysrc ' + getPluginName() + '_enable="NO"')
-        return 'ok'
-
-    mw.execShell('systemctl disable ' + getPluginName())
-    return 'ok'
+    return mw.uninstallPluginInitd(getPluginName())
 
 
 # 读取配置

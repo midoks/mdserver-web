@@ -110,8 +110,8 @@ function gogsEdit(){
         var rdata = $.parseJSON(data.data);
         var edit = '<p class="status">通用的手动编辑:</p>';
         edit +='<div class="sfm-opt">\
-                <button class="btn btn-default btn-sm" onclick="onlineEditFile(0,\''+rdata['post_receive']+'\');">post-receive.tpl</button>\
-                <button class="btn btn-default btn-sm" onclick="onlineEditFile(0,\''+rdata['commit']+'\');">commit.tpl</button>\
+                <button class="btn btn-default btn-sm" onclick="onlineEditFile(0,\''+jsEncode(rdata['post_receive'])+'\');">post-receive.tpl</button>\
+                <button class="btn btn-default btn-sm" onclick="onlineEditFile(0,\''+jsEncode(rdata['commit'])+'\');">commit.tpl</button>\
             </div>'; 
         $(".soft-man-con").html(edit);
     });
@@ -157,9 +157,9 @@ function giteaUserList(page, search) {
 
             var email = ulist[i]["email"] == '' ? '无' : ulist[i]["email"];
             var user_url = rdata['data']['root_url'] + ulist[i]["name"];
-            content += '<tr><td>'+ulist[i]["id"]+'</td>'+
-                '<td>'+ulist[i]["name"]+'</td>'+
-                '<td>'+email+'</td>'+
+            content += '<tr><td>'+htmlEncode(ulist[i]["id"])+'</td>'+
+                '<td>'+htmlEncode(ulist[i]["name"])+'</td>'+
+                '<td>'+htmlEncode(email)+'</td>'+
                 '<td><a class="btlink" target="_blank" href="'+htmlEncode(user_url)+'">项目管理</a></td>'+
                 '</tr>';
         }
@@ -185,7 +185,7 @@ function giteaUserList(page, search) {
 function userProjectList(user, search){
     var loadOpen = layer.open({
         type: 1,
-        title: '用户('+user+')项目列表',
+        title: '用户('+htmlEncode(user)+')项目列表',
         area: '500px',
         content:"<div class='bt-form pd20 c6'>\
                     <div>\
@@ -238,7 +238,7 @@ function userProjectListPost(user, search){
         for (i in project_list) {
             var name = project_list[i]['name'];
             list += '<tr>\
-                    <td>'+name+'</td>\
+                    <td>'+htmlEncode(name)+'</td>\
                     <td>\
                         <a class="btlink" target="_blank" href="'+htmlEncode(rdata['data']['root_url']+user+'/'+name)+'">源码</a> | \
                         <a class="btlink" onclick="projectScript(\''+jsEncode(user)+'\',\''+jsEncode(name)+'\','+project_list[i]['has_hook']+');">脚本</a>\
@@ -745,7 +745,7 @@ function getRsaPublic(){
         var rdata = $.parseJSON(data.data);
         var con = '<div class="tab-con">\
             <div class="myKeyCon ptb15">\
-                <textarea style="margin:0px;width:580px;height:110px;outline:none;" spellcheck="false">'+rdata.mw+'</textarea>\
+                <textarea style="margin:0px;width:580px;height:110px;outline:none;" spellcheck="false">'+htmlEncode(rdata.mw)+'</textarea>\
             </div>\
             <ul class="help-info-text c7 pull-left"></ul>\
         </div>'

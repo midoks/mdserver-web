@@ -711,7 +711,7 @@ function cmdRecSecretKey(name){
 	        type: 1,
 	        title: '接收密钥',
 	        area: '400px',
-	        content:"<div class='bt-form pd20 pb70 c6'><textarea class='form-control' rows='6' readonly='readonly'>"+rdata.data+"</textarea></div>"
+	        content:"<div class='bt-form pd20 pb70 c6'><textarea class='form-control' rows='6' readonly='readonly'>"+htmlEncode(rdata.data)+"</textarea></div>"
     	});
     });
 }
@@ -725,7 +725,7 @@ function cmdRecCmd(name){
             type: 1,
             title: '接收命令例子',
             area: '400px',
-            content:"<div class='bt-form pd20 pb70 c6'>"+rdata.data+"</div>"
+            content:"<div class='bt-form pd20 pb70 c6'>"+htmlEncode(rdata.data)+"</div>"
         });
     });
 }

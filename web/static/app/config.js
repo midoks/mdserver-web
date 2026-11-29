@@ -1024,9 +1024,9 @@ function getTempAccessLogsReq(id){
 		for (var i = 0; i < rdata.data.length; i++) {
 
 			tbody += '<tr>';
-			tbody += '<td>' + rdata.data[i]['type'] +'</td>';
-			tbody += '<td>' + rdata.data[i]['addtime'] +'</td>';
-			tbody += '<td>'+ rdata.data[i]['log'] +'</td>';
+			tbody += '<td>' + htmlEncode(rdata.data[i]['type']) +'</td>';
+			tbody += '<td>' + htmlEncode(rdata.data[i]['addtime']) +'</td>';
+			tbody += '<td>'+ htmlEncode(rdata.data[i]['log']) +'</td>';
 			tbody += '</tr>';
 		}
 		$('#logs_list').html(tbody);

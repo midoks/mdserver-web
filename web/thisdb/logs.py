@@ -39,21 +39,27 @@ def addLog(type, log, uid = 1) -> bool:
     return True
 
 def getLogsList(page = 1,size = 10,search = ''):
-    sql_where = ''
-    if search != '' :
-        sql_where = " type like '%" + search + "%' or log like '%" + search + "%' "
+    where_sql = ''
+    where_param = ()
+    if search != '':
+        # 参数化, 防止 search 拼接造成 SQL 注入
+        where_sql = " type like ? or log like ? "
+        like = '%' + search + '%'
+        where_param = (like, like)
 
     field = 'id,type,log,uid,add_time'
-    dbM = dbC = mw.M('logs').field(field)
 
-    if sql_where != '':
-        count = mw.M('logs').field(field).where(sql_where).count()
+    if where_sql != '':
+        count = mw.M('logs').field(field).where(where_sql, where_param).count()
     else:
         count = mw.M('logs').field(field).count()
 
     start = (int(page) - 1) * (int(size))
     limit = str(start) + ',' +str(size)
-    logs_list = mw.M('logs').field(field).limit(limit).order('id desc').select()
+    if where_sql != '':
+        logs_list = mw.M('logs').field(field).where(where_sql, where_param).limit(limit).order('id desc').select()
+    else:
+        logs_list = mw.M('logs').field(field).limit(limit).order('id desc').select()
 
     data = {}
     data['list'] = logs_list

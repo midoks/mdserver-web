@@ -34,14 +34,7 @@ def getServerDir():
 
 
 def getInitDFile():
-    current_os = mw.getOs()
-    if current_os == 'darwin':
-        return '/tmp/' + getPluginName()
-
-    if current_os.startswith('freebsd'):
-        return '/etc/rc.d/' + getPluginName()
-
-    return '/etc/init.d/' + getPluginName()
+    return mw.getPluginInitdFile(getPluginName())
 
 
 def getOs():

@@ -40,13 +40,7 @@ def getServerDir():
 
 
 def getInitDFile(version):
-    current_os = mw.getOs()
-    if current_os == 'darwin':
-        return '/tmp/' + getPluginName()
-
-    if current_os.startswith('freebsd'):
-        return '/etc/rc.d/' + getPluginName()
-    return '/etc/init.d/' + getPluginName() + version
+    return mw.getPluginInitdVersionFile(getPluginName(), version)
 
 
 def getConf(version):
@@ -270,13 +264,7 @@ def rapiraLog(version):
     return data[0]
 
 def configTpl():
-    path = getPluginDir() + '/tpl'
-    pathFile = os.listdir(path)
-    tmp = []
-    for one in pathFile:
-        file = path + '/' + one
-        tmp.append(file)
-    return mw.getJson(tmp)
+    return mw.getPluginConfigTpl(getPluginName())
 
 def readConfigTpl(version):
     args = mw.getPluginArgs()

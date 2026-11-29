@@ -35,14 +35,7 @@ def getServerDir():
 
 
 def getInitDFile():
-    current_os = mw.getOs()
-    if current_os == 'darwin':
-        return '/tmp/' + getPluginName()
-
-    if current_os.startswith('freebsd'):
-        return '/etc/rc.d/' + getPluginName()
-
-    return '/etc/init.d/' + getPluginName()
+    return mw.getPluginInitdFile(getPluginName())
 
 
 def clearTemp():
@@ -303,6 +296,10 @@ def op_submit_init_restart(file):
 
 def restyOp_restart():
     file = initDreplace()
+
+    errlog = errorLogPath()
+    # 清空错误日志(截断文件)
+    mw.clearFile(errlog)
 
     # 启动时,先检查一下配置文件
     check = getServerDir() + "/bin/openresty -t"

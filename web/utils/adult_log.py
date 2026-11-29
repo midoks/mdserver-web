@@ -9,12 +9,29 @@
 # ---------------------------------------------------------------------------------
 
 import os
+import html
 from datetime import datetime
 
 import core.mw as mw
 
 __months = {'Jan': '01', 'Feb': '02', 'Mar': '03', 'Apr': '04', 'May': '05', 'Jun': '06',
             'Jul': '07', 'Aug': '08', 'Sep': '09', 'Sept': '09', 'Oct': '10', 'Nov': '11', 'Dec': '12'}
+
+# 审计日志名只允许 /var/log 下的相对路径, 防止 ../ 越权读取任意文件
+def isSafeAuditLogName(log_name):
+    if not log_name or log_name.startswith('/'):
+        return False
+    if '..' in log_name.split('/'):
+        return False
+    full = os.path.normpath(os.path.join('/var/log', log_name))
+    return full == '/var/log' or full.startswith('/var/log' + os.sep)
+
+# last/lastlog/sar 输出为原始文本, 需在此统一转义, 与前端 .html() 渲染配合;
+# 注意 getLastLine 分支内部已转义, 不能重复处理, 否则会出现双重编码
+def __escapeRow(tmp):
+    for _k in list(tmp.keys()):
+        tmp[_k] = html.escape(str(tmp[_k]))
+    return tmp
 
 def getAuditLogsFiles():
     log_dir = '/var/log'
@@ -169,7 +186,7 @@ def getAuditLast(log_name):
             tmp['时间'] = __to_date3(' '.join(sp_arr[3:])) + ' ' + ' '.join(sp_arr[-3:])
 
         # tmp['_line'] = _line
-        lastlog_list.append(tmp)
+        lastlog_list.append(__escapeRow(tmp))
     # lastlog_list = sorted(lastlog_list,key=lambda x:x['时间'],reverse=True)
     return mw.returnData(True, 'ok!', lastlog_list)
 
@@ -188,13 +205,13 @@ def getAuditLastLog():
             tmp['最后登录时间'] = '0'
             tmp['最后登录来源'] = '-'
             tmp['最后登录端口'] = '-'
-            lastlog_list.append(tmp)
+            lastlog_list.append(__escapeRow(tmp))
             continue
         tmp['最后登录来源'] = sp_arr[2]
         tmp['最后登录端口'] = sp_arr[1]
         tmp['最后登录时间'] = __to_date2(' '.join(sp_arr[3:]))
 
-        lastlog_list.append(tmp)
+        lastlog_list.append(__escapeRow(tmp))
     lastlog_list = sorted(lastlog_list, key=lambda x: x['最后登录时间'], reverse=True)
     for i in range(len(lastlog_list)):
         if lastlog_list[i]['最后登录时间'] == '0':
@@ -263,6 +280,9 @@ def parseAuditFile(log_name, result):
     return log_list
 
 def getAuditLogsName(log_name):
+    if not isSafeAuditLogName(log_name):
+        return mw.returnData(False, '非法的日志名称!')
+
     if log_name in ['wtmp', 'btmp', 'utmp'] or log_name.find('wtmp') == 0 or log_name.find('btmp') == 0 or log_name.find('utmp') == 0:
         return getAuditLast(log_name)
 
@@ -271,7 +291,7 @@ def getAuditLogsName(log_name):
 
     if log_name.find('sa/sa') == 0:
         if log_name.find('sa/sar') == -1:
-            return mw.execShell("sar -f " + mw.quote('/var/log/' + log_name))[0]
+            return html.escape(mw.execShell("sar -f " + mw.quote('/var/log/' + log_name))[0])
     log_dir = '/var/log'
     log_file = log_dir + '/' + log_name
     if not os.path.exists(log_file):
