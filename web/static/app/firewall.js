@@ -10,7 +10,7 @@ setTimeout(function(){
 $(function(){
 	// start 
 	$.post('/firewall/get_www_path',function(data){
-		var html ='<a class="btlink" href="javascript:openPath(\''+data['path']+'\');">日志目录</a>\
+		var html ='<a class="btlink" href="javascript:openPath(\''+jsEncode(data['path'])+'\');">日志目录</a>\
 				<em id="logSize">0KB</em>\
 				<button class="btn btn-default btn-sm" onclick="closeLogs();">清空</button>';
 		$('#firewall_weblog').html(html);
@@ -377,13 +377,13 @@ function showAccept(page,search) {
 					break;
 			}
 			body += "<tr>\
-				<td><em class='dlt-num'>" + data.data[i].id + "</em></td>\
-				<td>" + data.data[i].protocol + "</td>\
-				<td>" + (data.data[i].port.indexOf('.') == -1?'放行端口'+':['+data.data[i].port+']':'屏蔽IP'+':['+data.data[i].port+']') + "</td>\
+				<td><em class='dlt-num'>" + htmlEncode(data.data[i].id) + "</em></td>\
+				<td>" + htmlEncode(data.data[i].protocol) + "</td>\
+				<td>" + (data.data[i].port.indexOf('.') == -1?'放行端口'+':['+htmlEncode(data.data[i].port)+']':'屏蔽IP'+':['+htmlEncode(data.data[i].port)+']') + "</td>\
 				<td>" + status + "</td>\
-				<td>" + data.data[i].ps + "</td>\
-				<td>" + data.data[i].add_time + "</td>\
-				<td class='text-right'><a href='javascript:;' class='btlink' onclick=\"delAcceptPort(" + data.data[i].id + ",'" + data.data[i].port + "','"+data.data[i].protocol+"')\">删除</a></td>\
+				<td>" + htmlEncode(data.data[i].ps) + "</td>\
+				<td>" + htmlEncode(data.data[i].add_time) + "</td>\
+				<td class='text-right'><a href='javascript:;' class='btlink' onclick=\"delAcceptPort(" + htmlEncode(data.data[i].id) + ",'" + jsEncode(data.data[i].port) + "','"+jsEncode(data.data[i].protocol)+"')\">删除</a></td>\
 			</tr>";
 		}
 

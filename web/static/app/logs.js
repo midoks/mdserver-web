@@ -65,9 +65,9 @@ function getAuditLogsFiles(){
         for (var i = 0; i < data.length; i++) {
         	var tip = data[i]['name'] +' - '+data[i]['title'] + '(' + toSize(data[i]['size']) + ')';
         	if (i==0){
-        		option += '<div class="logAuditItem active" title="'+tip+'" data-file="'+data[i]['name']+'">'+tip+'</div>';
+        		option += '<div class="logAuditItem active" title="'+htmlEncode(tip)+'" data-file="'+htmlEncode(data[i]['name'])+'">'+htmlEncode(tip)+'</div>';
         	} else {
-        		option += '<div class="logAuditItem" title="'+tip+'" data-file="'+data[i]['name']+'">'+tip+'</div>';
+        		option += '<div class="logAuditItem" title="'+htmlEncode(tip)+'" data-file="'+htmlEncode(data[i]['name'])+'">'+htmlEncode(tip)+'</div>';
         	}
         }
         $("#logAudit .logAuditTab").html(option);

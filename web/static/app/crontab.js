@@ -516,7 +516,7 @@ function toLogsHtml(type){
 				var plan_name = sMsg+'['+rdata.data[i].name+']'
 				$(".planname input[name='name']").attr("source_name",plan_name).val(plan_name);
 			}
-			sOpt += '<li><a role="menuitem" tabindex="-1" href="javascript:;" value="'+rdata.data[i].name+'">'+rdata.data[i].name+'['+rdata.data[i].ps+']</a></li>';			
+			sOpt += '<li><a role="menuitem" tabindex="-1" href="javascript:;" value="'+htmlEncode(rdata.data[i].name)+'">'+htmlEncode(rdata.data[i].name)+'['+htmlEncode(rdata.data[i].ps)+']</a></li>';			
 		}
 
 		
@@ -621,7 +621,7 @@ function toBackup(type){
 			if(i==0){
 				$(".planname input[name='name']").attr("source_name",sMsg+'['+rdata.data[i].name+']').val(sMsg+'['+rdata.data[i].name+']');
 			}
-			sOpt += '<li><a role="menuitem" tabindex="-1" href="javascript:;" value="'+rdata.data[i].name+'">'+rdata.data[i].name+'['+rdata.data[i].ps+']</a></li>';			
+			sOpt += '<li><a role="menuitem" tabindex="-1" href="javascript:;" value="'+htmlEncode(rdata.data[i].name)+'">'+htmlEncode(rdata.data[i].name)+'['+htmlEncode(rdata.data[i].ps)+']</a></li>';			
 		}
 
 		if (sType == 'path'){
