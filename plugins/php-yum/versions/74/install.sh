@@ -16,8 +16,7 @@ PHP_VER=74
 Install_php()
 {
 #------------------------ install start ------------------------------------#
-
-yum install -y php74 php74-php-fpm
+yum install -y php${PHP_VER} php${PHP_VER}-php-fpm
 if [ "$?" = "0" ];then
 	mkdir -p $serverPath/php-yum/${PHP_VER}
 fi
@@ -27,7 +26,7 @@ fi
 
 Uninstall_php()
 {
-	yum remove -y php74 php74-php-fpm php74-*
+	yum remove -y php${PHP_VER} php${PHP_VER}-php-fpm php${PHP_VER}-*
 	rm -rf $serverPath/php-yum/${PHP_VER}
 	echo "卸载php-${version}..."
 }
