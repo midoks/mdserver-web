@@ -33,9 +33,7 @@ def getServerDir():
 
 
 def getInitDFile(version):
-    if app_debug:
-        return '/tmp/' + getPluginName()
-    return '/etc/init.d/' + getPluginName() + version
+    return mw.getPluginInitdSysFile(getPluginName() + version)
 
 
 if __name__ == "__main__":

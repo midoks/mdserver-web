@@ -110,6 +110,7 @@ def _buildGlobalVar():
     data['notify_tgbot'] = thisdb.getOptionByJson('notify_tgbot', default={'open':False}, type='notify')
     
     data['panel_api'] = thisdb.getOptionByJson('panel_api', default={'open':False})
+    data['quick_login'] = thisdb.getOptionByJson('quick_login', default={'open':False})
     data['panel_ssl'] = thisdb.getOptionByJson('panel_ssl', default={'open':False})
     data['panel_domain'] = thisdb.getOption('panel_domain', default='')
     

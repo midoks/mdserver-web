@@ -136,6 +136,13 @@
 				</p>
 
 				<p class="mtb15">
+					<span class="set-tit text-right" title="快捷登录" style="float: left;">快捷登录</span>
+					<input class="btswitch btswitch-ios" id="cfg_quick_login" type="checkbox" {% if data['quick_login']['open'] %}checked{% endif %}/>
+	                <label class="btswitch-btn ml5" for="cfg_quick_login" style="float: left;margin-top:4px;" onclick="setQuickLogin()"></label>
+					<span class="set-info c7">开启后才允许使用快捷登录密钥进行「关联面板」一键登录，默认关闭</span>
+				</p>
+
+				<p class="mtb15">
 					<span class="set-tit text-right" title="快捷登录密钥">快捷登录密钥</span>
 					<input id="quick_login_key" class="inputtxt bt-input-text" type="text" value="" placeholder="点击显示" readonly style="width:260px;">
 					<button type="button" class="btn btn-default btn-xs" onclick="getQuickLoginKeyInfo()">显示</button>

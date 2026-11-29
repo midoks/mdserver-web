@@ -1430,6 +1430,19 @@ function bindPaneldel(id){
 	},'json');
 }
 
+// 快捷登录开关(默认关闭)
+function setQuickLogin(){
+	var checked = $('#cfg_quick_login').prop("checked");
+	$.post('/setting/set_quick_login', {}, function(rdata){
+		if(!rdata.status){
+			$('#cfg_quick_login').prop("checked", !checked);
+			layer.msg(rdata.msg || '设置失败', {icon: 2});
+			return;
+		}
+		layer.msg(rdata.msg || '设置成功', {icon: 1});
+	}, 'json');
+}
+
 // 快捷登录密钥: 显示/复制/重置
 var quickLoginKey = '';
 function getQuickLoginKeyInfo(){

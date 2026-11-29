@@ -53,9 +53,7 @@ class App:
         return mw.getServerDir() + '/' + self.getPluginName()
 
     def getInitDFile(self):
-        if app_debug:
-            return '/tmp/' + self.getPluginName()
-        return '/etc/init.d/' + self.getPluginName()
+        return mw.getPluginInitdSysFile(self.getPluginName())
 
     def getInitDTpl(self):
         path = self.getPluginDir() + "/init.d/" + self.getPluginName() + ".tpl"
