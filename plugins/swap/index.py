@@ -30,14 +30,7 @@ def getServerDir():
 
 
 def getInitDFile():
-    if app_debug:
-        return '/tmp/' + getPluginName()
-    return '/etc/init.d/' + getPluginName()
-
-
-def getInitDTpl():
-    path = getPluginDir() + "/init.d/" + getPluginName() + ".tpl"
-    return path
+    return mw.getPluginInitdSysFile(getPluginName())
 
 
 def status():
@@ -48,8 +41,7 @@ def status():
 
 
 def getInitDTpl():
-    path = getPluginDir() + "/init.d/" + getPluginName() + ".tpl"
-    return path
+    return mw.getPluginInitdTpl(getPluginName())
 
 
 def initDreplace():

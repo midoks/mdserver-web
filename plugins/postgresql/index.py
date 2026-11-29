@@ -70,9 +70,7 @@ def getServerDir():
 
 
 def getInitDFile():
-    if app_debug:
-        return '/tmp/' + getPluginName()
-    return '/etc/init.d/' + getPluginName()
+    return mw.getPluginInitdSysFile(getPluginName())
 
 def getBackupDir():
     bk_path = mw.getBackupDir() + "/database/postgresql"

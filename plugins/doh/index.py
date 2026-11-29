@@ -32,9 +32,7 @@ def getServerDir():
 
 
 def getInitDFile():
-    if app_debug:
-        return '/tmp/' + getPluginName()
-    return '/etc/init.d/' + getPluginName()
+    return mw.getPluginInitdSysFile(getPluginName())
 
 
 def getInitdConfTpl():
@@ -138,30 +136,15 @@ def reload():
 
 
 def initdStatus():
-    if mw.isAppleSystem():
-        return "Apple Computer does not support"
-
-    shell_cmd = 'systemctl status ' + getPluginName() + ' | grep loaded | grep "enabled;"'
-    data = mw.execShell(shell_cmd)
-    if data[0] == '':
-        return 'fail'
-    return 'ok'
+    return mw.getPluginInitdStatusSimple(getPluginName())
 
 
 def initdInstall():
-    if mw.isAppleSystem():
-        return "Apple Computer does not support"
-
-    mw.execShell('systemctl enable ' + getPluginName())
-    return 'ok'
+    return mw.installPluginInitdSimple(getPluginName())
 
 
 def initdUinstall():
-    if mw.isAppleSystem():
-        return "Apple Computer does not support"
-
-    mw.execShell('systemctl disable ' + getPluginName())
-    return 'ok'
+    return mw.uninstallPluginInitdSimple(getPluginName())
 
 
 def runLog():

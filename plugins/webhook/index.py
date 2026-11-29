@@ -270,13 +270,7 @@ def contentReplace(content):
 
 
 def configTpl():
-    path = getPluginDir() + '/tpl'
-    pathFile = os.listdir(path)
-    tmp = []
-    for one in pathFile:
-        file = path + '/' + one
-        tmp.append(file)
-    return mw.getJson(tmp)
+    return mw.getPluginConfigTpl(getPluginName())
 
 def readConfigTpl():
     args = mw.getPluginArgs()

@@ -33,14 +33,7 @@ def getServerDir():
 
 
 def getInitDFile():
-    current_os = mw.getOs()
-    if current_os == 'darwin':
-        return '/tmp/' + getPluginName()
-
-    if current_os.startswith('freebsd'):
-        return '/etc/rc.d/' + getPluginName()
-
-    return '/etc/init.d/' + getPluginName()
+    return mw.getPluginInitdFile(getPluginName())
 
 
 def getConf():
@@ -49,8 +42,7 @@ def getConf():
 
 
 def getInitDTpl():
-    path = getPluginDir() + "/init.d/" + getPluginName() + ".tpl"
-    return path
+    return mw.getPluginInitdTpl(getPluginName())
 
 def runLog():
     return getServerDir() + '/hook.log'
@@ -93,11 +85,7 @@ def readConfigTpl():
     return mw.returnJson(True, 'ok', content)
 
 def getPidFile():
-    file = getConf()
-    content = mw.readFile(file)
-    rep = r'pidfile\s*(.*)'
-    tmp = re.search(rep, content)
-    return tmp.groups()[0].strip()
+    return mw.getPidFileFromConf(getConf())
 
 def status():
     return 'start'

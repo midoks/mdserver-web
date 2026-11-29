@@ -19,11 +19,10 @@ import sqlite3
 import core.mw as mw
 
 def getPanelDir():
-    return os.path.dirname(os.getcwd())
+    return mw.getPanelDir()
 
 def getTracebackInfo():
-    import traceback
-    return traceback.format_exc()
+    return mw.getTracebackInfo()
 
 class Sql():
     #------------------------------

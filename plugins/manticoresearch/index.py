@@ -35,9 +35,7 @@ def getServerDir():
 
 
 def getInitDFile():
-    if app_debug:
-        return '/tmp/' + getPluginName()
-    return '/etc/init.d/' + getPluginName()
+    return mw.getPluginInitdSysFile(getPluginName())
 
 
 def getConfTpl():
@@ -69,13 +67,7 @@ def getInitDTpl():
 
 
 def configTpl():
-    path = getPluginDir() + '/tpl'
-    pathFile = os.listdir(path)
-    tmp = []
-    for one in pathFile:
-        file = path + '/' + one
-        tmp.append(file)
-    return mw.getJson(tmp)
+    return mw.getPluginConfigTpl(getPluginName())
 
 
 def readConfigTpl():

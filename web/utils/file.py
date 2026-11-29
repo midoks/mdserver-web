@@ -601,73 +601,10 @@ def saveBody(path, data, encoding):
 
 
 def sortFileList(path, ftype = 'mtime', sort = 'desc'):
-    flist = os.listdir(path)
-    if ftype == 'mtime':
-        try:
-            if sort == 'desc':
-                flist = sorted(flist, key=lambda f: os.path.getmtime(os.path.join(path,f)), reverse=True)
-            if sort == 'asc':
-                flist = sorted(flist, key=lambda f: os.path.getmtime(os.path.join(path,f)), reverse=False)
-        except Exception as e:
-            if sort == 'desc':
-                flist = sorted(flist, key=lambda f: os.path.getctime(os.path.join(path,f)), reverse=True)
-            if sort == 'asc':
-                flist = sorted(flist, key=lambda f: os.path.getctime(os.path.join(path,f)), reverse=False)
-        
-
-    if ftype == 'size':
-        if sort == 'desc':
-            flist = sorted(flist, key=lambda f: os.path.getsize(os.path.join(path,f)), reverse=True)
-        if sort == 'asc':
-            flist = sorted(flist, key=lambda f: os.path.getsize(os.path.join(path,f)), reverse=False)
-
-    if ftype == 'fname':
-        if sort == 'desc':
-            flist = sorted(flist, key=lambda f: os.path.join(path,f), reverse=True)
-        if sort == 'asc':
-            flist = sorted(flist, key=lambda f: os.path.join(path,f), reverse=False)
-    return flist
+    return mw.sortFileList(path, ftype, sort)
 
 def sortAllFileList(path, ftype = 'mtime', sort = 'desc', search = '',limit = 3000):
-    count = 0
-    flist = []
-    for d_list in os.walk(path):
-        if count >= limit:
-            break
-
-        for d in d_list[1]:
-            if count >= limit:
-                break
-            if d.lower().find(search) != -1:
-                filename = d_list[0] + '/' + d
-                if not os.path.exists(filename):
-                    continue
-                count += 1
-                flist.append(filename)
-
-        for f in d_list[2]:
-            if count >= limit:
-                break
-
-            if f.lower().find(search) != -1:
-                filename = d_list[0] + '/' + f
-                if not os.path.exists(filename):
-                    continue
-                count += 1
-                flist.append(filename)
-
-    if ftype == 'mtime':
-        if sort == 'desc':
-            flist = sorted(flist, key=lambda f: os.path.getmtime(f), reverse=True)
-        if sort == 'asc':
-            flist = sorted(flist, key=lambda f: os.path.getmtime(f), reverse=False)
-
-    if ftype == 'size':
-        if sort == 'desc':
-            flist = sorted(flist, key=lambda f: os.path.getsize(f), reverse=True)
-        if sort == 'asc':
-            flist = sorted(flist, key=lambda f: os.path.getsize(f), reverse=False)
-    return flist
+    return mw.sortAllFileList(path, ftype, sort, search, limit)
 
 def getAllDirList(path, page=1, size=10, order = '', search=None):
     if page < 1:
