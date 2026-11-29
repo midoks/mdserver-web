@@ -213,9 +213,9 @@ def downloadAndUpMusic(bot, chat_id, mid, title):
     import requests
     murl_data = musicSongDataUrl(int(mid))
     murl = murl_data['data'][0]['url']
-    def_dir = '/tmp/tgbot_music'
-    if not os.path.exists(def_dir):
-        os.mkdir(def_dir)
+    with tempfile.TemporaryDirectory() as def_dir:
+        if not os.path.exists(def_dir):
+            os.mkdir(def_dir)
 
     def_abs_path = def_dir + '/' + title + '.mp3'
     # print('downloadAndUpMusic' + ":" + str(murl))
