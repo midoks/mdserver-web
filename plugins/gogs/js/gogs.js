@@ -108,8 +108,8 @@ function gogsEditTpl(){
         var rdata = $.parseJSON(data.data);
         var edit = '<p class="status">通用的手动编辑:</p>';
         edit +='<div class="sfm-opt">\
-                <button class="btn btn-default btn-sm" onclick="onlineEditFile(0,\''+rdata['post_receive']+'\');">post-receive.tpl</button>\
-                <button class="btn btn-default btn-sm" onclick="onlineEditFile(0,\''+rdata['commit']+'\');">commit.tpl</button>\
+                <button class="btn btn-default btn-sm" onclick="onlineEditFile(0,\''+jsEncode(rdata['post_receive'])+'\');">post-receive.tpl</button>\
+                <button class="btn btn-default btn-sm" onclick="onlineEditFile(0,\''+jsEncode(rdata['commit'])+'\');">commit.tpl</button>\
             </div>'; 
         $(".soft-man-con").html(edit);
     });
@@ -144,7 +144,7 @@ function gogsUserList(page, search) {
         content += '<th>序号</th>';
         content += '<th>用户或组织</th>';
         content += '<th>邮件地址</th>';
-        content += '<th>操作(<a href="'+rdata['data']['root_url']+'" class="btlink" target="_blank">WEB管理</a>)</th>';
+        content += '<th>操作(<a href="'+htmlEncode(rdata['data']['root_url'])+'" class="btlink" target="_blank">WEB管理</a>)</th>';
         content += '</tr></thead>';
 
         content += '<tbody>';
@@ -154,10 +154,10 @@ function gogsUserList(page, search) {
 
             var email = ulist[i]["email"] == '' ? '无' : ulist[i]["email"];
             var user_url = rdata['data']['root_url'] + ulist[i]["name"];
-            content += '<tr><td>'+ulist[i]["id"]+'</td>'+
-                '<td>'+ulist[i]["name"]+'</td>'+
-                '<td>'+email+'</td>'+
-                '<td><a class="btlink" target="_blank" href="'+user_url+'">项目管理</a></td>'+
+            content += '<tr><td>'+htmlEncode(ulist[i]["id"])+'</td>'+
+                '<td>'+htmlEncode(ulist[i]["name"])+'</td>'+
+                '<td>'+htmlEncode(email)+'</td>'+
+                '<td><a class="btlink" target="_blank" href="'+htmlEncode(user_url)+'">项目管理</a></td>'+
                 '</tr>';
         }
 
@@ -182,7 +182,7 @@ function gogsUserList(page, search) {
 function userProjectList(user, search){
     layer.open({
         type: 1,
-        title: '用户('+user+')项目列表',
+        title: '用户('+htmlEncode(user)+')项目列表',
         area: '500px',
         content:"<div class='bt-form pd20 c6'>\
                 <div>\
@@ -206,7 +206,7 @@ function userProjectList(user, search){
 function userProjectList2(user, search){
     layer.open({
         type: 1,
-        title: '用户('+user+')项目列表',
+        title: '用户('+htmlEncode(user)+')项目列表',
         area: '500px',
         content:"<div class='bt-form pd20 c6'>\
                 <div>\
@@ -262,10 +262,10 @@ function userProjectListPage(user, search){
         for (i in project_list) {
             var name = project_list[i]['name'];
             list += '<tr>\
-                    <td>'+name+'</td>\
+                    <td>'+htmlEncode(name)+'</td>\
                     <td>\
-                        <a class="btlink" target="_blank" href="'+rdata['data']['root_url']+user+'/'+name+'">源码</a> | \
-                        <a class="btlink" onclick="projectScript(\''+user+'\',\''+name+'\','+project_list[i]['has_hook']+');">脚本</a>\
+                        <a class="btlink" target="_blank" href="'+htmlEncode(rdata['data']['root_url']+user+'/'+name)+'">源码</a> | \
+                        <a class="btlink" onclick="projectScript(\''+jsEncode(user)+'\',\''+jsEncode(name)+'\','+project_list[i]['has_hook']+');">脚本</a>\
                     </td>\
                 </tr>';
         }
@@ -760,7 +760,7 @@ function getRsaPublic(){
         var rdata = $.parseJSON(data.data);
         var con = '<div class="tab-con">\
             <div class="myKeyCon ptb15">\
-                <textarea style="margin:0px;width:580px;height:110px;outline:none;" spellcheck="false">'+rdata.mw+'</textarea>\
+                <textarea style="margin:0px;width:580px;height:110px;outline:none;" spellcheck="false">'+htmlEncode(rdata.mw)+'</textarea>\
             </div>\
             <ul class="help-info-text c7 pull-left"></ul>\
         </div>'

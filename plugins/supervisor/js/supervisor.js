@@ -69,10 +69,10 @@ function supList(page, search){
 			list += '<td>' + htmlEncode(rdata.data[i]['runStatus']) +'</td>';
 
             list += '<td style="text-align:right">\
-            			<a href="javascript:;" class="btlink" onclick="startOrStop(\''+rdata.data[i]['program']+'\',\''+sup_status+'\')" title="启动|停止">'+sup_status_desc+'</a> | ' +
-            			'<a href="javascript:;" class="btlink" onclick="restartJob(\''+rdata.data[i]['program']+'\',\''+sup_status+'\')" title="重启">重启</a> | ' +
-                        '<a href="javascript:;" class="btlink" onclick="updateJob(\''+rdata.data[i]['program']+'\')">修改</a> | ' +
-                        '<a href="javascript:;" class="btlink" onclick="delJob(\''+rdata.data[i]['program']+'\')" title="删除">删除</a>' +
+            			<a href="javascript:;" class="btlink" onclick="startOrStop(\''+jsEncode(rdata.data[i]['program'])+'\',\''+sup_status+'\')" title="启动|停止">'+sup_status_desc+'</a> | ' +
+            			'<a href="javascript:;" class="btlink" onclick="restartJob(\''+jsEncode(rdata.data[i]['program'])+'\',\''+sup_status+'\')" title="重启">重启</a> | ' +
+                        '<a href="javascript:;" class="btlink" onclick="updateJob(\''+jsEncode(rdata.data[i]['program'])+'\')">修改</a> | ' +
+                        '<a href="javascript:;" class="btlink" onclick="delJob(\''+jsEncode(rdata.data[i]['program'])+'\')" title="删除">删除</a>' +
                     '</td>';
 
             list += '</tr>';
@@ -146,9 +146,9 @@ function updateJob(name){
 		var ulist = "<div class='line'><span class='tname'>启动用户</span><select class='bt-input-text' name='user' id='c_k3' style='width:270px'>";
 		for (var i=0;i<rdata['userlist'].length;i++) {
 			if (rdata['userlist'][i] == rdata['daemoninfo']['user']){
-				ulist += "<option value='"+rdata['userlist'][i]+"' selected>"+rdata['userlist'][i]+"</option>";
+				ulist += "<option value='"+htmlEncode(rdata['userlist'][i])+"' selected>"+htmlEncode(rdata['userlist'][i])+"</option>";
 			} else {
-				ulist += "<option value='"+rdata['userlist'][i]+"'>"+rdata['userlist'][i]+"</option>";
+				ulist += "<option value='"+htmlEncode(rdata['userlist'][i])+"'>"+htmlEncode(rdata['userlist'][i])+"</option>";
 			}
         }
 
@@ -165,20 +165,20 @@ function updateJob(name){
 						<div class='line'>\
 		                    <span class='tname'>名称</span>\
 		                    <div class='info-r c4'>\
-		                    	<input id='name' class='bt-input-text' type='text' name='name' value='"+name+"' placeholder='请输入名称' style='width:270px' readonly/>\
+		                    	<input id='name' class='bt-input-text' type='text' name='name' value='"+htmlEncode(name)+"' placeholder='请输入名称' style='width:270px' readonly/>\
 		                    </div>\
 	                    </div>\
 	                    "+ulist+"\
 	                    <div class='line'>\
 		                    <span class='tname'>进程数量</span>\
 		                    <div class='info-r c4'>\
-		                    	<input id='numprocs' class='bt-input-text' type='text' name='numprocs' value='"+rdata['daemoninfo']['numprocs']+"' style='width:270px' />\
+		                    	<input id='numprocs' class='bt-input-text' type='text' name='numprocs' value='"+htmlEncode(rdata['daemoninfo']['numprocs'])+"' style='width:270px' />\
 		                    </div>\
 	                    </div>\
 	                    <div class='line'>\
 		                    <span class='tname'>启动优先级</span>\
 		                    <div class='info-r c4'>\
-		                    	<input id='priority' class='bt-input-text' type='text' name='priority' value='"+rdata['daemoninfo']['priority']+"' style='width:270px' />\
+		                    	<input id='priority' class='bt-input-text' type='text' name='priority' value='"+htmlEncode(rdata['daemoninfo']['priority'])+"' style='width:270px' />\
 		                    </div>\
 	                    </div>\
 	                   </div>",
@@ -248,7 +248,7 @@ function supAdd() {
 		var defaultPath = $("#defaultPath").html();
 		var ulist = "<div class='line'><span class='tname'>启动用户</span><select class='bt-input-text' name='user' id='c_k3' style='width:270px'>";
 		for (var i=0;i<rdata.length;i++) {
-            ulist += "<option value='"+rdata[i]+"'>"+rdata[i]+"</option>";
+            ulist += "<option value='"+htmlEncode(rdata[i])+"'>"+htmlEncode(rdata[i])+"</option>";
         }
 
         var www = syncPost('/site/get_root_dir');
