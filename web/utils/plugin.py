@@ -894,7 +894,6 @@ class plugin(object):
         args  = '',
         script  = 'index',
     ):
-
         # 防止目录穿越与命令注入: 插件名/脚本名只允许安全字符
         if not re.fullmatch(r'[A-Za-z0-9_.-]+', name or '') or '..' in name:
             return ('', '非法的插件名称!')
@@ -969,7 +968,7 @@ class plugin(object):
         # print(data)
         if mw.isDebugMode():
             print('run:', ' '.join(cmd))
-            print(data)
+            print('return:',data)
         # print os.path.exists(py_cmd)
         return (data[0].strip(), data[1].strip())
 
@@ -994,15 +993,16 @@ class plugin(object):
                 del sys.modules[script]
 
         cmd = "__import__('" + script + "')." + func + '(' + args + ')'
-        if mw.isDebugMode():
-            print('callback', cmd)
-
         data = None
+        
         try:
             data = eval(cmd)
         except Exception as e:
-            print(mw.getTracebackInfo())
-            return (False, mw.getTracebackInfo())        
+            data = ('', mw.getTracebackInfo())
+
+        if mw.isDebugMode():
+            print('callback:', cmd)
+            print('return:', data) 
         return (True, data)
 
 

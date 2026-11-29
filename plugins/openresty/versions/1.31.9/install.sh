@@ -14,7 +14,7 @@ sysName=`uname`
 action=$1
 type=$2
 
-VERSION=1.31.8.1
+VERSION=1.31.9.1
 
 openrestyDir=${serverPath}/source/openresty
 
