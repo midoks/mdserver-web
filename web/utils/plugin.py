@@ -993,15 +993,16 @@ class plugin(object):
                 del sys.modules[script]
 
         cmd = "__import__('" + script + "')." + func + '(' + args + ')'
-        if mw.isDebugMode():
-            print('callback:', cmd)
-
         data = None
+        
         try:
             data = eval(cmd)
         except Exception as e:
-            print(mw.getTracebackInfo())
-            return (False, mw.getTracebackInfo())        
+            data = ('', mw.getTracebackInfo())
+
+        if mw.isDebugMode():
+            print('callback:', cmd)
+            print('return:', data) 
         return (True, data)
 
 
