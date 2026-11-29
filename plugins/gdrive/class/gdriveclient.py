@@ -366,8 +366,8 @@ class gdriveclient():
         file_id = self._get_file_id(filename)
         service = build('drive', 'v3', credentials=self.__creds)
         request = service.files().get_media(fileId=file_id)
-        with open('/tmp/{}'.format(filename), 'wb') as fh:
-            downloader = MediaIoBaseDownload(fh, request)
+        with tempfile.NamedTemporaryFile(delete=False) as tmp_file:
+            downloader = MediaIoBaseDownload(tmp_file, request)
             done = False
             while done is False:
                 status, done = downloader.next_chunk()
