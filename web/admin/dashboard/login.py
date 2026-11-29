@@ -31,16 +31,14 @@ import thisdb
 
 from .dashboard import blueprint
 
+QUICK_LOGIN_KEY_OPTION = 'quick_login_key'
+QUICK_LOGIN_TICKET_TTL = 60
 
 def getLoginPageUrl():
     admin_path = thisdb.getOption('admin_path')
     if admin_path:
         return '/' + admin_path
     return '/login'
-
-
-QUICK_LOGIN_KEY_OPTION = 'quick_login_key'
-QUICK_LOGIN_TICKET_TTL = 60
 
 
 def getQuickLoginKey():
