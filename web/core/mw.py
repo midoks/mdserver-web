@@ -463,6 +463,17 @@ def writeFile(filename, content, mode='w+'):
         return False
 
 
+def clearFile(filename):
+    # 清空文件内容(截断为0字节); 文件不存在则创建空文件
+    try:
+        fp = open(filename, 'w')
+        fp.close()
+        return True
+    except Exception as e:
+        writeFileLog(getTracebackInfo())
+        return False
+
+
 def backFile(file, act=None):
     """
         @name 备份配置文件

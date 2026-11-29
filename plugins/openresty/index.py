@@ -304,6 +304,10 @@ def op_submit_init_restart(file):
 def restyOp_restart():
     file = initDreplace()
 
+    errlog = errorLogPath()
+    # 清空错误日志(截断文件)
+    mw.clearFile(errlog)
+
     # 启动时,先检查一下配置文件
     check = getServerDir() + "/bin/openresty -t"
     check_data = mw.execShell(check)
