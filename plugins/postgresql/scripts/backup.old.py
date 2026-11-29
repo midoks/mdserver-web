@@ -196,7 +196,8 @@ class backupTools:
 
         # set -o pipefail: 管道任一命令失败即返回非零 exit code
         # exit_code_file 保存管道最终 exit code, 便于 Python 侧检测
-        exit_code_file = '/tmp/pg_dump_exit_code'
+        with tempfile.NamedTemporaryFile(delete=False) as exit_code_file:
+            exit_code_file_path = exit_code_file.name
         pg_dump_stderr = '/tmp/pg_dump_stderr.log'
 
         # 构造 PGPASSWORD 环境变量: 空密码也显式传递, 让 pg_dump 立即失败而不是挂起等输入
