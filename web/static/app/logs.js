@@ -178,15 +178,15 @@ function getAuditFile(log_name){
 function getLogs(page,search) {
 	search = search == undefined ? '':search;
 	var loadT = layer.load();
-	$.post('/logs/get_log_list','limit=10&p=' + page+"&search="+search, function(data) {
+	$.post('/logs/get_log_list',{limit:10, p:page, search:search}, function(data) {
 		layer.close(loadT);
 		var body = '';
 		for (var i = 0; i < data.data.length; i++) {
 			body += "<tr>\
-						<td><em class='dlt-num'>" + data.data[i].id + "</em></td>\
-						<td>" + data.data[i].type + "</td>\
-						<td>" + data.data[i].log + "</td>\
-						<td>" + data.data[i].add_time + "</td>\
+						<td><em class='dlt-num'>" + htmlEncode(data.data[i].id) + "</em></td>\
+						<td>" + htmlEncode(data.data[i].type) + "</td>\
+						<td>" + htmlEncode(data.data[i].log) + "</td>\
+						<td>" + htmlEncode(data.data[i].add_time) + "</td>\
 					</tr>";
 		}
 		$("#operationLog tbody").html(body);
