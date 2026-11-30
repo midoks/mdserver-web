@@ -7,6 +7,7 @@ import sys
 import os
 import re
 import time
+import subprocess
 
 # 按脚本位置定位项目根目录:scripts -> 项目根，避免依赖调用方 cwd
 root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
