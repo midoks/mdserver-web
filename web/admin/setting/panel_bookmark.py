@@ -71,6 +71,18 @@ def reset_quick_login_key():
     return mw.returnData(True, '重置成功!', resetQuickLoginKey())
 
 
+# 开关本面板快捷登录(默认关闭)
+@blueprint.route('/set_quick_login', endpoint='set_quick_login', methods=['POST'])
+@panel_login_required
+def set_quick_login():
+    data = thisdb.getOptionByJson('quick_login', default={'open': False})
+    data['open'] = not data.get('open', False)
+    thisdb.setOption('quick_login', json.dumps(data))
+    if data['open']:
+        return mw.returnData(True, '开启快捷登录成功!')
+    return mw.returnData(True, '关闭快捷登录成功!')
+
+
 # 一键登录: 用登录密钥向目标面板换取一次性票据, 再让浏览器跳转
 @blueprint.route('/panel_quick_login', endpoint='panel_quick_login', methods=['POST'])
 @panel_login_required

@@ -799,10 +799,10 @@ class plugin(object):
         return rdata
 
     def updateZip(self, request_zip):
-        tmp_path = mw.getPanelDir() + '/temp'
-        if not os.path.exists(tmp_path):
-            os.makedirs(tmp_path)
-        mw.execShell("rm -rf " + tmp_path + '/*')
+        with tempfile.TemporaryDirectory() as tmp_path:
+            if not os.path.exists(tmp_path):
+                os.makedirs(tmp_path)
+            mw.execShell("rm -rf " + tmp_path + '/*')
 
         tmp_file = tmp_path + '/plugin_tmp.zip'
         if request_zip.filename[-4:] != '.zip':
@@ -847,8 +847,8 @@ class plugin(object):
         except:
             mw.execShell("rm -rf " + tmp_path)
             return mw.returnData(False, '在压缩包中没有找到插件信息,请检查插件包!')
-        protectPlist = ('openresty', 'mysql', 'php', 'redis', 'memcached'
-                        'mongodb', 'swap', 'gogs', 'pureftp')
+        protectPlist = ('openresty', 'mysql', 'mariadb', 'postgresql', 'redis', 'memcached'
+                        'mongodb', 'swap', 'gogs', 'pureftp','php')
         if data['name'] in protectPlist:
             return mw.returnData(False, '[' + data['name'] + '],重要插件不可修改!')
         return data

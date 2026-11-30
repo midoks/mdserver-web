@@ -370,8 +370,8 @@ class classApi:
         if not os.path.exists(backup_path):
             os.makedirs(backup_path, 384)
 
-        zip_file = backup_path + \
-            "/psync_tmp_{}.tar.gz".format(os.path.basename(spath))
+        with tempfile.NamedTemporaryFile(delete=False) as zip_file:
+            zip_file_path = zip_file.name
         zip_dst = mw.getPanelDir() + '/tmp/psync_tmp_{}.tar.gz'.format(
             os.path.basename(dpath))
         write_log("|-正在压缩目录[{}]...".format(spath))

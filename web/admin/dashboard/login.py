@@ -33,6 +33,7 @@ import thisdb
 from .dashboard import blueprint
 
 QUICK_LOGIN_KEY_OPTION = 'quick_login_key'
+QUICK_LOGIN_OPTION = 'quick_login'
 QUICK_LOGIN_TICKET_TTL = 60
 
 def getLoginPageUrl():
@@ -58,6 +59,10 @@ def resetQuickLoginKey():
 
 
 def isQuickLoginEnabled():
+    # 快捷登录总开关, 默认关闭
+    quick_login = thisdb.getOptionByJson(QUICK_LOGIN_OPTION, default={'open': False})
+    if not (quick_login and quick_login.get('open')):
+        return False
     # 开启二次验证时不签发快捷登录票据, 避免绕过 TOTP
     two_step_verification = thisdb.getOptionByJson('two_step_verification', default={'open':False})
     return not (two_step_verification and two_step_verification.get('open'))
@@ -103,6 +108,9 @@ def quickLoginTicket():
         return mw.returnJson(False, '面板已经关闭!')
 
     if not isQuickLoginEnabled():
+        quick_login = thisdb.getOptionByJson(QUICK_LOGIN_OPTION, default={'open': False})
+        if not (quick_login and quick_login.get('open')):
+            return mw.returnJson(False, '目标面板未开启快捷登录!')
         return mw.returnJson(False, '目标面板已开启二次验证, 请手动登录!')
 
     key = request.form.get('key', '').strip()

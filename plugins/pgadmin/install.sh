@@ -85,7 +85,8 @@ Install_pgadmin()
 		. ${PG_DIR}/bin/activate
 	fi
 	pip install gunicorn
-	pip install pgadmin4
+	# 9.19 的 pip 包缺少编译后的前端资源(static/js/generated/*), 会导致页面静态资源 404, 先跳过
+	pip install "pgadmin4!=9.19"
 
 	# pip install https://ftp.postgresql.org/pub/pgadmin/pgadmin4/v8.10/pip/pgadmin4-8.10-py3-none-any.whl
 	# pip install https://ftp.postgresql.org/pub/pgadmin/pgadmin4/v8.13/pip/pgadmin4-8.13-py3-none-any.whl

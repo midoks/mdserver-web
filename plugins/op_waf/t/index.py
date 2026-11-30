@@ -75,10 +75,15 @@ def httpUploadPhp(url, timeout=10):
     try:
         import requests
 
-        writeFile("/tmp/tmp.php", "")
+        import tempfile
+
+        # 使用tempfile模块创建临时文件
+        with tempfile.NamedTemporaryFile(delete=False) as tmp_file:
+            tmp_file.write(b"<?php echo '123123';?>")
+            tmp_file_path = tmp_file.name
 
         files = {
-            'file': open('/tmp/tmp.php', 'rb')
+            'file': open(tmp_file_path, 'rb')
         }
         res = requests.post(url=url, files=files)
         return res
@@ -89,11 +94,13 @@ def httpUploadPhp(url, timeout=10):
 def httpUploadPhpData(url, timeout=10):
     try:
         import requests
+        import tempfile
 
-        writeFile("/tmp/tmp.py", "<?php echo '123123';?>")
+        with tempfile.NamedTemporaryFile(delete=False) as tmp_file:
+            tmp_file.write(b"<?php echo '123123';?>")
 
         files = {
-            'file': open('/tmp/tmp.py', 'rb')
+            'file': open(tmp_file.name, 'rb')
         }
         res = requests.post(url=url, files=files)
         return res
