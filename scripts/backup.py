@@ -98,12 +98,12 @@ class backupTools:
             pass
         return mode
 
-     # 数据库密码处理
-        def mypass(self, act, root):
-            conf_file = self.getConf('mysql')
-            subprocess.run(["sed", "-i", "_bak", "/user=root/d", conf_file],
+    # 数据库密码处理
+    def mypass(self, act, root):
+        conf_file = self.getConf('mysql')
+        subprocess.run(["sed", "-i", "_bak", "/user=root/d", conf_file],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            subprocess.run(["sed", "-i", "_bak", "/password=/d", conf_file],
+        subprocess.run(["sed", "-i", "_bak", "/password=/d", conf_file],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
         conf_file_bak = conf_file+'_bak'
