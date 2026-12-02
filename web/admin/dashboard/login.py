@@ -25,7 +25,7 @@ from flask import request,g
 
 from admin.common import isLogined
 from admin.user_login_check import panel_login_required
-from admin import cache,session
+from admin import cache,session,single_login
 
 import core.mw as mw
 import thisdb
@@ -156,6 +156,8 @@ def quickLoginEntry():
     session['login'] = True
     session['username'] = info['name']
     session['overdue'] = int(time.time()) + 7 * 24 * 60 * 60
+    # 单点登录: 当前会话设为唯一有效会话, 其它会话失效
+    single_login.loginBind()
     # regenerate session 防会话固定
     thisdb.updateUserLoginTime()
     mw.writeLog('用户登录', mw.getInfo("快捷登录成功,帐号:{1},登录IP:{2}", (info['name'], mw.getClientIp())))
@@ -249,7 +251,9 @@ def login_temp_user(token):
     session['tmp_login_id'] = str(tmp_data['id'])
     session['tmp_login_expire'] = int(tmp_data['expire'])
     session['uid'] = user_data['id']
-    
+    # 单点登录: 临时登录同样只保留当前会话
+    single_login.loginBind()
+
     return redirect('/')
 
 # 登录页: 当设置了安全路径,本页失效。
@@ -357,6 +361,8 @@ def verifyLogin():
             session['login'] = True
             session['username'] = info['name']
             session['overdue'] = int(time.time()) + 7 * 24 * 60 * 60
+            # 单点登录: 当前会话设为唯一有效会话
+            single_login.loginBind()
 
             thisdb.updateUserLoginTime()
             mw.writeLog('用户登录', mw.getInfo("二次验证登录成功,帐号:{1},登录IP:{2}", (info['name'], mw.getClientIp())))
@@ -431,6 +437,8 @@ def do_login():
     session['username'] = info['name']
     session['overdue'] = int(time.time()) + 7 * 24 * 60 * 60
     # regenerate session 防会话固定: session.clear() 后签名 cookie 值完全改变
+    # 单点登录: 当前会话设为唯一有效会话
+    single_login.loginBind()
 
     thisdb.updateUserLoginTime()
     mw.writeLog('用户登录', mw.getInfo("登录成功,帐号:{1},登录IP:{2}", (info['name'], mw.getClientIp())))

@@ -61,4 +61,10 @@ def isLogined():
         if 'tmp_login_expire' in session and now_time > int(session['tmp_login_expire']):
             session.clear()
             return False
+
+        # 单点登录: 其它终端重新登录后, 当前会话立即失效
+        from admin import single_login
+        if not single_login.verifySession():
+            session.clear()
+            return False
         return True

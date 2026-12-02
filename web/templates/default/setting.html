@@ -128,6 +128,13 @@
 				</p>
 
 				<p class="mtb15">
+					<span class="set-tit text-right" title="单点登录" style="float: left;">单点登录</span>
+					<input class="btswitch btswitch-ios" id="cfg_single_login" type="checkbox" {% if data['single_login']['open'] %}checked{% endif %}/>
+	                <label class="btswitch-btn ml5" for="cfg_single_login" style="float: left;margin-top:4px;" onclick="setSingleLogin()"></label>
+					<span class="set-info c7">开启后同一时间只允许一个会话登录面板，新登录会使其它会话失效，默认开启</span>
+				</p>
+
+				<p class="mtb15">
 					<span class="set-tit text-right" title="API接口" style="float: left;">API接口</span>
 					<input class="btswitch btswitch-ios" id="cfg_panel_api" type="checkbox" {% if data['panel_api']['open'] %}checked{% endif %}/>
 	                <label class="btswitch-btn ml5" for="cfg_panel_api" style="float: left;margin-top:4px;" onclick="setPanelApi()"></label>

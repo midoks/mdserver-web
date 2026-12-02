@@ -141,6 +141,25 @@ def set_basic_auth():
     return mw.returnData(True, '设置成功!')
 
 
+# 开关单点登录(默认开启)
+@blueprint.route('/set_single_login', endpoint='set_single_login', methods=['POST'])
+@panel_login_required
+def set_single_login():
+    data = thisdb.getOptionByJson('single_login', default={'open': True})
+    data['open'] = not data.get('open', True)
+    thisdb.setOption('single_login', json.dumps(data))
+
+    if data['open']:
+        # 开启时把当前会话设为唯一有效会话, 避免自己掉线
+        from admin import single_login
+        single_login.loginBind()
+
+    utils_config.invalidateGlobalVar()
+    if data['open']:
+        return mw.returnData(True, '开启单点登录成功!')
+    return mw.returnData(True, '关闭单点登录成功!')
+
+
 # 设置面板未登录状态
 @blueprint.route('/set_status_code', endpoint='set_status_code', methods=['POST'])
 @panel_login_required

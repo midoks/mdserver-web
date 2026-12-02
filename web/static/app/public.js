@@ -1443,6 +1443,19 @@ function setQuickLogin(){
 	}, 'json');
 }
 
+// 单点登录开关(默认开启)
+function setSingleLogin(){
+	var checked = $('#cfg_single_login').prop("checked");
+	$.post('/setting/set_single_login', {}, function(rdata){
+		if(!rdata.status){
+			$('#cfg_single_login').prop("checked", !checked);
+			layer.msg(rdata.msg || '设置失败', {icon: 2});
+			return;
+		}
+		layer.msg(rdata.msg || '设置成功', {icon: 1});
+	}, 'json');
+}
+
 // 快捷登录密钥: 显示/复制/重置
 var quickLoginKey = '';
 function getQuickLoginKeyInfo(){

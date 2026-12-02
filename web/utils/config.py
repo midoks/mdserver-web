@@ -94,6 +94,7 @@ def _buildGlobalVar():
     data['unauthorized_status'] = getUnauthStatus(code=unauthorized_status)
     data['basic_auth'] = thisdb.getOptionByJson('basic_auth', default={'open':False})
     data['two_step_verification'] = thisdb.getOptionByJson('two_step_verification', default={'open':False})
+    data['single_login'] = thisdb.getOptionByJson('single_login', default={'open':True})
 
     # 服务器时间
     sformat = 'date +"%Y-%m-%d %H:%M:%S %Z %z"'
