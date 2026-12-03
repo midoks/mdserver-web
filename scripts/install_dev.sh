@@ -295,7 +295,8 @@ fi
 
 endTime=`date +%s`
 ((outTime=(${endTime}-${startTime})/60))
-echo -e "Time consumed:\033[32m $outTime \033[0mMinute!"
+((outSec=(${endTime}-${startTime})%60))
+echo -e "Time consumed:\033[32m $outTime Minute $outSec Second\033[0m!"
 
 } 1> >(tee $LOG_FILE) 2>&1
 
