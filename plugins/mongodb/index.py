@@ -44,14 +44,14 @@ def getServerDir():
 def getBackupDir():
     bk_path = mw.getBackupDir() + "/database/mongodb"
     if not os.path.isdir(bk_path):
-        mw.execShell("mkdir -p {}".format(bk_path))
+        os.makedirs(bk_path, exist_ok=True)
     return bk_path
 
 
 def getImportDir():
     import_path = mw.getBackupDir() + "/mongodb_import"
     if not os.path.isdir(import_path):
-        mw.execShell("mkdir -p {}".format(import_path))
+        os.makedirs(import_path, exist_ok=True)
     return import_path
 
 
@@ -1402,7 +1402,7 @@ def deleteDbBackup():
 
     path = args['path']
     full_file = ""
-    bkDir = mw.getBackupDir() + '/database'
+    bkDir = getBackupDir()
     full_file = bkDir + '/' + args['filename']
     if path != "":
         full_file = path + "/" + args['filename']
