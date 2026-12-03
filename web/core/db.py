@@ -40,15 +40,34 @@ class Sql():
 
     __debug = False
 
+    # 并发配置
+    CONN_TIMEOUT = 30.0         # 写锁等待时间(秒), 避免高并发下直接抛 database is locked
+    BUSY_TIMEOUT = 30000        # PRAGMA busy_timeout(毫秒)
+
     def __init__(self):
         self.__DB_FILE = mw.getPanelDir()+'/data/panel.db'
         # self.__DB_FILE = mw.getPanelDataDir()+'/panel.db'
 
     def __getConn(self):
+        if self.__DB_CONN is not None:
+            return
         try:
-            if self.__DB_CONN == None:
-                self.__DB_CONN = sqlite3.connect(self.__DB_FILE)
-                self.__DB_CONN.text_factory = str
+            conn = sqlite3.connect(self.__DB_FILE, timeout=self.CONN_TIMEOUT)
+            conn.text_factory = str
+            # 写锁被占用时等待, 而不是立即失败
+            conn.execute("PRAGMA busy_timeout = %d" % self.BUSY_TIMEOUT)
+            # WAL: 读写不互斥, 支持多进程/多线程并发读, 写入串行化
+            journal_mode = 'delete'
+            try:
+                row = conn.execute("PRAGMA journal_mode = WAL").fetchone()
+                if row:
+                    journal_mode = str(row[0]).lower()
+            except sqlite3.Error:
+                pass
+            # WAL 模式下 NORMAL 在保证一致性的同时减少刷盘次数
+            if journal_mode == 'wal':
+                conn.execute("PRAGMA synchronous = NORMAL")
+            self.__DB_CONN = conn
         except Exception as ex:
             print(getTracebackInfo())
             raise
@@ -67,6 +86,7 @@ class Sql():
         self.close()
 
     def changeTextFactoryToBytes(self):
+        self.__getConn()
         self.__DB_CONN.text_factory = bytes
         return True
 
@@ -75,17 +95,24 @@ class Sql():
         return self
 
     def autoTextFactory(self):
+        self.__getConn()
         if sys.version_info[0] == 3:
             self.__DB_CONN.text_factory = lambda x: str(x, encoding="utf-8", errors='ignore')
         else:
             self.__DB_CONN.text_factory = lambda x: unicode(x, "utf-8", "ignore")
 
     def dbfile(self, name):
-        self.__DB_FILE = getPanelDir()+'/data/' + name + '.db'
+        db_file = getPanelDir()+'/data/' + name + '.db'
+        if db_file != self.__DB_FILE:
+            self.close()
+            self.__DB_FILE = db_file
         return self
 
     def dbPos(self, path, name, suffix_name = 'db'):
-        self.__DB_FILE = path + '/' + name + '.' + suffix_name
+        db_file = path + '/' + name + '.' + suffix_name
+        if db_file != self.__DB_FILE:
+            self.close()
+            self.__DB_FILE = db_file
         return self
 
     def table(self, table):
@@ -139,6 +166,7 @@ class Sql():
         return self
 
     def getDbField(self,name):
+        self.__getConn()
         sql = "PRAGMA table_info(%s)" % name
         result = self.__DB_CONN.execute(sql)
         data = result.fetchall()
@@ -204,6 +232,7 @@ class Sql():
             return data
         except Exception as ex:
             # return "error: " + str(ex)
+            self.__rollback()
             return []
 
     def inquiry(self, input_field=''):
@@ -243,6 +272,7 @@ class Sql():
                 del(tmp)
             return data
         except Exception as ex:
+            self.__rollback()
             return "error: " + str(ex)
 
     def getField(self, keyName):
@@ -288,6 +318,7 @@ class Sql():
             self.__DB_CONN.commit()
             return last_id
         except Exception as ex:
+            self.__rollback()
             print(str(ex))
             return 0
 
@@ -345,13 +376,16 @@ class Sql():
             result = self.__DB_CONN.execute(sql, param)
             return True
         except Exception as ex:
+            self.__rollback()
             return "error: " + str(ex)
 
     def executemany(self, sql, args):
+        self.__getConn()
         self.__DB_CONN.executemany(sql, args)
         self.__close()
 
     def commit(self):
+        self.__getConn()
         self.__DB_CONN.commit()
         self.__close()
 
@@ -378,6 +412,7 @@ class Sql():
             self.__DB_CONN.commit()
             return result.rowcount
         except Exception as ex:
+            self.__rollback()
             return "error: " + str(ex)
 
     def delete(self, id=None):
@@ -393,6 +428,7 @@ class Sql():
             self.__DB_CONN.commit()
             return result.rowcount
         except Exception as ex:
+            self.__rollback()
             return "error: " + str(ex)
 
     def originExecute(self, sql, param=()):
@@ -402,6 +438,7 @@ class Sql():
             self.__DB_CONN.commit()
             return result
         except Exception as ex:
+            self.__rollback()
             return "error: " + str(ex)
 
     def execute(self, sql, param=()):
@@ -413,6 +450,7 @@ class Sql():
             self.__DB_CONN.commit()
             return result.rowcount
         except Exception as ex:
+            self.__rollback()
             return "error: " + str(ex)
 
     def query(self, sql, param=()):
@@ -424,6 +462,7 @@ class Sql():
             # data = map(list, result)
             return result
         except Exception as ex:
+            self.__rollback()
             return "error: " + str(ex)
 
     def create(self, name):
@@ -448,9 +487,18 @@ class Sql():
         # 清理条件属性
         self.__OPT_WHERE = ""
         self.__OPT_FIELD = "*"
+        self.__OPT_GROUP = ""
         self.__OPT_ORDER = ""
         self.__OPT_LIMIT = ""
         self.__OPT_PARAM = ()
+
+    def __rollback(self):
+        # 异常时回滚, 避免未结束的事务长时间占用写锁
+        try:
+            if self.__DB_CONN is not None:
+                self.__DB_CONN.rollback()
+        except Exception:
+            pass
 
     def close(self):
         # 释放资源
