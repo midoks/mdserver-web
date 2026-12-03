@@ -25,6 +25,7 @@ from flask import request,g
 
 from admin.common import isLogined,getLoginExpire
 from admin.user_login_check import panel_login_required
+from admin.login_crypto import getLoginKeyB64
 from admin import cache,session,single_login
 
 import core.mw as mw
@@ -276,7 +277,7 @@ def login():
 
     admin_path = thisdb.getOption('admin_path')
     if admin_path == '':
-        resp = make_response(render_template('%s/login.html' % name))
+        resp = make_response(render_template('%s/login.html' % name, login_key_b64=getLoginKeyB64()))
     else:
         unauthorized_status = thisdb.getOption('unauthorized_status')
         if unauthorized_status == '0':
@@ -318,12 +319,28 @@ def check_login():
         return mw.returnData(True,'已登录')
     return mw.returnData(False,'未登录')
 
+def _getLoginCredentials():
+    """获取登录凭据: 优先 RSA 加密的 key/cipher, 兼容旧的明文表单"""
+    key = request.form.get('key', '').strip()
+    cipher = request.form.get('cipher', '').strip()
+    if cipher != '':
+        from admin import login_crypto
+        plain = login_crypto.decryptLogin(key, cipher)
+        data = json.loads(plain)
+        return str(data.get('u', '')).strip(), str(data.get('p', '')).strip()
+    return request.form.get('username', '').strip(), request.form.get('password', '').strip()
+
+
 @blueprint.route("/verify_login", methods=['POST'])
 def verifyLogin():
     import pyotp
 
-    username = request.form.get('username', '').strip()
-    password = request.form.get('password', '').strip()
+    try:
+        username, password = _getLoginCredentials()
+    except ValueError as e:
+        return mw.returnJson(-1, str(e))
+    except Exception:
+        return mw.returnJson(-1, '登录密钥解析失败,请刷新页面重试!')
 
     info = thisdb.getUserByRoot()
     if info is None or info['name'] != username:
@@ -382,8 +399,12 @@ def do_login():
     if admin_close == 'yes':
         return mw.returnData(False, '面板已经关闭!')
 
-    username = request.form.get('username', '').strip()
-    password = request.form.get('password', '').strip()
+    try:
+        username, password = _getLoginCredentials()
+    except ValueError as e:
+        return mw.returnData(False, str(e))
+    except Exception:
+        return mw.returnData(False, '登录密钥解析失败,请刷新页面重试!')
     code = request.form.get('code', '').strip()
 
     # 书签/一键跳转使用后台表单提交(redirect=1), 无法携带验证码,
