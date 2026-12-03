@@ -17,6 +17,7 @@ import psutil
 
 
 import core.mw as mw
+import core.db as db
 
 # --------------------------------------------  数据查询相关 --------------------------------------------
 # 格式化addtime列
@@ -66,7 +67,7 @@ def toUseAddtime(data):
 # 监控图表最多返回点数, 超过则按比例采样
 # 既减少 Python 字典构造开销, 也避免前端 echarts 渲染上万点卡顿
 _MONITOR_MAX_ROWS = 2000
-_MONITOR_MAX_ROWS_OPEN = False
+_MONITOR_MAX_ROWS_OPEN = True
 
 def _queryMonitorTable(table, fields, start, end):
     """
@@ -74,31 +75,29 @@ def _queryMonitorTable(table, fields, start, end):
     1. 在 SQL 层用 strftime 直接格式化时间戳, 省掉 Python 层 toUseAddtime 循环
        (6725 条数据从 ~700ms 降到 ~30ms)
     2. 数据量超过 _MONITOR_MAX_ROWS 时按比例采样, 防止前端渲染卡顿
+    3. 走 core.db.Sql 的连接池(WAL + busy_timeout), 避免与后台监控写入互相阻塞
     """
-    db_path = mw.getPanelDataDir() + '/system.db'
-    import sqlite3
-    conn = sqlite3.connect(db_path)
-    try:
-        # fields 是字段白名单字符串, 由内部代码硬编码, 不接受外部输入, 安全
-        sql = "SELECT " + fields + ", " \
-              "strftime('%m/%d %H:%M:%S', addtime, 'unixepoch', 'localtime') AS addtime " \
-              "FROM " + table + " WHERE addtime >= ? AND addtime <= ? ORDER BY id ASC"
-        cursor = conn.execute(sql, (start, end))
-        # 用 cursor.description 构造列名, 兼容 fields 里任意字段
-        cols = [d[0] for d in cursor.description]
-        rows = cursor.fetchall()
-        if not _MONITOR_MAX_ROWS_OPEN:
-            return [dict(zip(cols, row)) for row in rows]
-        # 采样: 超过上限时按比例抽稀, 保证首末点不丢
-        if len(rows) > _MONITOR_MAX_ROWS:
-            step = len(rows) // _MONITOR_MAX_ROWS + 1
-            sampled = rows[::step]
-            if rows[-1] is not sampled[-1]:
-                sampled.append(rows[-1])
-            rows = sampled
+    # fields 是字段白名单字符串, 由内部代码硬编码, 不接受外部输入, 安全
+    sql = "SELECT " + fields + ", " \
+          "strftime('%m/%d %H:%M:%S', addtime, 'unixepoch', 'localtime') AS addtime " \
+          "FROM " + table + " WHERE addtime >= ? AND addtime <= ? ORDER BY id ASC"
+    conn = db.Sql().dbPos(mw.getPanelDataDir(), 'system')
+    cursor = conn.query(sql, (start, end))
+    if isinstance(cursor, str):
+        return []
+    # 用 cursor.description 构造列名, 兼容 fields 里任意字段
+    cols = [d[0] for d in cursor.description]
+    rows = cursor.fetchall()
+    if not _MONITOR_MAX_ROWS_OPEN:
         return [dict(zip(cols, row)) for row in rows]
-    finally:
-        conn.close()
+    # 采样: 超过上限时按比例抽稀, 保证首末点不丢
+    if len(rows) > _MONITOR_MAX_ROWS:
+        step = len(rows) // _MONITOR_MAX_ROWS + 1
+        sampled = rows[::step]
+        if rows[-1] is not sampled[-1]:
+            sampled.append(rows[-1])
+        rows = sampled
+    return [dict(zip(cols, row)) for row in rows]
 
 def getLoadAverageByDB(start, end):
     # 获取系统的负载统计信息
