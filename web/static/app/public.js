@@ -244,6 +244,15 @@ function refresh() {
 	window.location.reload()
 }
 
+function windowOpen(url){
+	window.open((window.MW_BASE || '') + url );
+}
+
+function windowDownload(fileName){
+	windowOpen('/files/download?filename='+encodeURIComponent(fileName));
+}
+
+
 function mwsPost(path, args, callback){
 	$.post(path, args, function(rdata){
 		if(typeof(callback) == 'function'){

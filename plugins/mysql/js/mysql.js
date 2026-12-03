@@ -966,7 +966,7 @@ function delBackup(filename, name, path){
 }
 
 function downloadBackup(file){
-    window.open('/files/download?filename='+encodeURIComponent(file));
+    windowDownload(file);
 }
 
 function importBackup(file,name){
