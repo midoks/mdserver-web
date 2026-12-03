@@ -15,7 +15,6 @@ import secrets
 
 from admin import session
 
-import core.mw as mw
 import thisdb
 
 OPTION_NAME = 'single_login'
@@ -31,9 +30,10 @@ def isEnabled():
 
 
 def getCurrentToken():
-    # 直接查库, 不用 thisdb 的 5 秒缓存, 保证新登录能立即挤掉旧会话
-    token = mw.M('option').field('name').where(
-        'name=? and type=?', (TOKEN_OPTION, 'common')).getField('value')
+    # 走 thisdb 缓存(5 秒): loginBind 里 setOption 会主动失效该 key,
+    # 单 worker 下缓存为进程内共享, 新登录仍能立即挤掉旧会话。
+    # 原先每次直查库, 一个请求内 isLogined 多次调用会产生 3~4 次重复 SQL。
+    token = thisdb.getOption(TOKEN_OPTION, default='')
     return token or ''
 
 
