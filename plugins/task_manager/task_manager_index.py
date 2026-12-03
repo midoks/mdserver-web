@@ -1317,6 +1317,27 @@ class mainClass(object):
         if os.path.exists(filename): os.remove(filename)
         return mw.returnData(True, '删除成功!')
 
+
+    def get_runlevel_state(self):
+        data = mw.execShell('runlevel')
+        if data[0] == 'unknown':
+            sys_data = mw.execShell('systemctl get-default')
+            target = sys_data[0].strip()
+            if target == 'poweroff.target':
+                return '0'
+            elif target == 'rescue.target':
+                return '1'
+            elif target == 'multi-user.target':
+                return '3'
+            elif target == 'graphical.target':
+                return '5'
+            elif target == 'reboot.target':
+                return '6'
+            else:
+                return '5'
+        else:
+            return data[0].split(' ')[1]
+
     # 外部接口，设置软件运行环境，不能设置0，6
     def set_runlevel_state(self, get):
         if not 'runlevel' in get:
@@ -1333,7 +1354,7 @@ class mainClass(object):
         systemctl_user_path = '/usr/lib/systemd/system/'
         systemctl_run_path = '/etc/systemd/system/multi-user.target.wants/'
         if os.path.exists(systemctl_user_path + serviceName + '.service'):
-            runlevel_cmd = mw.execShell('runlevel')[0].split(' ')[1]
+            runlevel_cmd = self.get_runlevel_state()
             if runlevel_cmd != runlevel: 
                 return mw.returnData(False,'Systemctl托管的服务不能设置非当前运行级别的状态')
             action = 'enable'
