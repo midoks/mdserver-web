@@ -189,6 +189,7 @@ $('.panel_ad_list_mode').click(function(){
 
 
 var thisPath = window.location.pathname.trim()+window.location.search;
+thisPath = thisPath.replace((window.MW_BASE || ""), '');
 if (thisPath.indexOf('?')>-1){
     var tag = $.getUrlParam('tag');
     if(tag != undefined){
