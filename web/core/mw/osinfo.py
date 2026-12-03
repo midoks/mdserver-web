@@ -118,8 +118,8 @@ def isVhostHasReuseport(version):
 def isDebugMode():
     # if isAppleSystem():
     #     return True
-
-    debug = M('option').field('name').where('name=?',('debug',)).getField('value')
+    import thisdb
+    debug = thisdb.getOption('debug',default='close')
     if debug == 'open':
         return True
     return False
