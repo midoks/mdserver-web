@@ -1105,7 +1105,8 @@ function delBackup(filename, name, path){
     if(typeof(path) == "undefined"){
         path = "";
     }
-    mgPost('delete_db_backup','',{filename:filename,path:path},function(){
+    mgPost('delete_db_backup','',{filename:filename,path:path},function(data){
+    	var rdata = $.parseJSON(data.data);
         layer.msg(rdata.msg, { icon: rdata.status ? 1 : 2 });
         setTimeout(function(){
             setBackupReq(name);
