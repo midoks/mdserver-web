@@ -159,6 +159,19 @@
 <script type="text/javascript" src="/static/js/Validform_v5.3.2_min.js?v={{config.version}}"></script>
 <script type="text/javascript" src="/static/layer/layer.js?v={{config.version}}"></script>
 <script type="text/javascript">
+// 强制安全路径: 给同源绝对路径的 ajax 请求补前缀
+var MW_BASE = '{{ data["safe_prefix"] }}';
+(function($){
+    if(!MW_BASE){ return; }
+    $.ajaxPrefilter(function(options){
+        var url = options.url;
+        if(options.crossDomain || typeof url !== 'string'){ return; }
+        if(url.charAt(0) !== '/' || url.charAt(1) === '/'){ return; }
+        if(url === MW_BASE || url.indexOf(MW_BASE + '/') === 0 || url.indexOf(MW_BASE + '?') === 0){ return; }
+        options.url = MW_BASE + url;
+    });
+})(jQuery);
+
 // CSRF 双提交: 原生 cookie 读取 (login 页未引 jquery.cookie)
 (function($){
     function getCsrfToken(){
@@ -243,7 +256,7 @@ $('#login-button').click(function(){
 			$("input[name='password']").val('');
 			num = rdata.msg.substring(rdata.msg.indexOf('[')+1,rdata.msg.indexOf(']'))
 			if(num < 5){
-				var code_html = '<img width="100" height="40" class="passcode" onClick="this.src=this.src.split(\'?\')[0] + \'?\'+new Date().getTime()" src="/code" style="border: 1px solid #ccc; float: right;">';
+				var code_html = '<img width="100" height="40" class="passcode" onClick="this.src=this.src.split(\'?\')[0] + \'?\'+new Date().getTime()" src="'+MW_BASE+'/code" style="border: 1px solid #ccc; float: right;">';
 				$('#mw_yzm').html(code_html);
 				// $(".login").css("height","332px");
 				$("input[name='code']").val('');
@@ -268,7 +281,7 @@ $('#login-button').click(function(){
 			 		}
 
 			 		layer.close(index);
-			 		window.location.href = '/';	
+			 		window.location.href = (MW_BASE || '') + '/';
 			 	},'json');
 			  	
 			});
@@ -276,7 +289,7 @@ $('#login-button').click(function(){
 		}
 		
 		layer.msg(rdata.msg,{icon:16,time:0,shade: [0.3, '#000']});
-		window.location.href = '/';	
+		window.location.href = (MW_BASE || '') + '/';
 	},'json');
 });
 

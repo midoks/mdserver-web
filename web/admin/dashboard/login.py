@@ -23,7 +23,7 @@ from flask import redirect
 from flask import Response
 from flask import request,g
 
-from admin.common import isLogined
+from admin.common import isLogined,getLoginExpire
 from admin.user_login_check import panel_login_required
 from admin import cache,session,single_login
 
@@ -155,7 +155,7 @@ def quickLoginEntry():
     session.clear()
     session['login'] = True
     session['username'] = info['name']
-    session['overdue'] = int(time.time()) + 7 * 24 * 60 * 60
+    session['overdue'] = int(time.time()) + getLoginExpire()
     # 单点登录: 当前会话设为唯一有效会话, 其它会话失效
     single_login.loginBind()
     # regenerate session 防会话固定
@@ -360,7 +360,7 @@ def verifyLogin():
             session.clear()  # regenerate session 防会话固定
             session['login'] = True
             session['username'] = info['name']
-            session['overdue'] = int(time.time()) + 7 * 24 * 60 * 60
+            session['overdue'] = int(time.time()) + getLoginExpire()
             # 单点登录: 当前会话设为唯一有效会话
             single_login.loginBind()
 
@@ -435,7 +435,7 @@ def do_login():
     session.clear()
     session['login'] = True
     session['username'] = info['name']
-    session['overdue'] = int(time.time()) + 7 * 24 * 60 * 60
+    session['overdue'] = int(time.time()) + getLoginExpire()
     # regenerate session 防会话固定: session.clear() 后签名 cookie 值完全改变
     # 单点登录: 当前会话设为唯一有效会话
     single_login.loginBind()

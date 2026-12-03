@@ -123,10 +123,30 @@ def sendAuthenticated():
 def requestCheck():
     request.start_time = time.time()
 
+    # 强制安全路径: 未通过安全前缀访问页面, 清空登录状态并提示
+    if request.environ.get('mw.safe_path_violation'):
+        session.clear()
+        session['login'] = False
+        session['overdue'] = 0
+
+        name = thisdb.getOption('template', default='default')
+        unauthorized_status = thisdb.getOption('unauthorized_status', default='0')
+        if unauthorized_status == '0':
+            return render_template('%s/path.html' % name)
+        return Response(status=int(unauthorized_status))
+
     # 静态文件直接放行, 不做任何 DB 查询和 CSRF 处理 (性能优化)
     # /plugins/file 是插件静态资源服务, 同样跳过
     if request.path.startswith('/static/') or request.path == '/plugins/file':
         return
+
+    # 登录有效期: 同步 session cookie 的生命周期(设置修改后立即生效)
+    try:
+        from admin.common import getLoginExpire
+        app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(
+            seconds=getLoginExpire())
+    except Exception:
+        pass
 
     # 动态决定 session cookie 是否 secure (面板开了 SSL 就强制 secure)
     # 用 cache 缓存 5 分钟, 避免每个请求查 DB
@@ -186,7 +206,8 @@ def requestAfter(response):
     # /plugins/file 是插件静态资源, 同样跳过
     if request.path.startswith('/static/') or request.path == '/plugins/file':
         response.headers.setdefault('X-Content-Type-Options', 'nosniff')
-        return response
+        from admin.safe_path import rewriteResponse
+        return rewriteResponse(response)
 
     # 安全响应头
     response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
@@ -214,7 +235,8 @@ def requestAfter(response):
         # 安全请求且 cookie 已存在: 复用 token, 不重新设置 cookie (减少响应头)
         csrf_mw.push_token(existing_token)
 
-    return response
+    from admin.safe_path import rewriteResponse
+    return rewriteResponse(response)
 
 
 @app.errorhandler(404)
@@ -248,6 +270,10 @@ socketio = SocketIO(logger=False,
     cors_allowed_origins="*",
     async_mode='threading')
 socketio.init_app(app)
+
+# 强制安全路径: 需在 socketio 包装 wsgi_app 之后再包一层(最外层)
+from admin.safe_path import SafePathMiddleware
+app.wsgi_app = SafePathMiddleware(app.wsgi_app)
 
 @socketio.on('webssh_websocketio')
 def webssh_websocketio(data):

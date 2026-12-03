@@ -41,6 +41,12 @@ def init_option():
     # 单点登录|默认开启
     thisdb.setOption('single_login', json.dumps({'open':True}))
 
+    # 强制安全路径|默认关闭
+    thisdb.setOption('force_safe_path', json.dumps({'open':False}))
+
+    # 登录有效期|默认7天, 单位秒
+    thisdb.setOption('login_expire', str(7 * 24 * 60 * 60))
+
     # 开启后台任务
     # thisdb.setOption('run_bg_task', 'close')
 

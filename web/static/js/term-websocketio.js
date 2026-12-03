@@ -35,7 +35,8 @@ Terms_WebSocketIO.prototype = {
     },
 
     connectWs: function (callback) {
-        this.ws = io.connect();
+        // 强制安全路径: socket.io 走安全前缀
+        this.ws = io.connect({path: (window.MW_BASE || '') + '/socket.io'});
         // console.log(this.ws);
     },
 

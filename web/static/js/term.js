@@ -3,7 +3,7 @@ function Terms (el, config) {
   this.el = el;
   this.id = config.ssh_info.id || '';
   this.bws = null; //websocket对象
-  this.route = '/webssh'; // 访问的方法
+  this.route = (window.MW_BASE || '') + '/webssh'; // 访问的方法
   this.term = null; //term对象
   this.info = null; // 请求数据
   this.last_body = null;

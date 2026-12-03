@@ -715,7 +715,7 @@ function showMsgHtml(msg, callback, icon, time){
 
 function openPath(a) {
 	setCookie("open_dir_path", a);
-	window.location.href = "/files/index";
+	window.location.href = (window.MW_BASE || "") + "/files/index";
 }
 
 function onlineEditFile(k, f, callback) {
@@ -1074,7 +1074,7 @@ $(function() {
 
 $("#signout").click(function() {
 	layer.confirm('您真的要退出面板吗?', {icon:3,closeBtn: 1}, function() {
-		window.location.href = "/login?signout=True"
+		window.location.href = (window.MW_BASE || "") + "/login?signout=True"
 	});
 	return false
 });
@@ -1136,7 +1136,7 @@ function setSelectChecked(c, d) {
 
 function jump() {
 	layer.closeAll();
-	window.location.href = "/soft";
+	window.location.href = (window.MW_BASE || "") + "/soft";
 }
 
 function installTips() {
@@ -1456,6 +1456,35 @@ function setSingleLogin(){
 	}, 'json');
 }
 
+// 登录有效期(单位秒, 默认7天, 最低2小时)
+function setLoginExpire(){
+	var value = $('#login_expire').val();
+	$.post('/setting/set_login_expire', {login_expire: value}, function(rdata){
+		if(!rdata.status){
+			layer.msg(rdata.msg || '设置失败', {icon: 2});
+			return;
+		}
+		layer.msg(rdata.msg || '设置成功', {icon: 1});
+	}, 'json');
+}
+
+// 强制安全路径开关(默认关闭)
+function setForceSafePath(){
+	var checked = $('#cfg_force_safe_path').prop("checked");
+	$.post('/setting/set_force_safe_path', {}, function(rdata){
+		if(!rdata.status){
+			$('#cfg_force_safe_path').prop("checked", !checked);
+			layer.msg(rdata.msg || '设置失败', {icon: 2});
+			return;
+		}
+		layer.msg(rdata.msg || '设置成功', {icon: 1});
+		var prefix = (rdata.data && rdata.data.prefix) ? rdata.data.prefix : '';
+		setTimeout(function(){
+			window.location.href = prefix ? (prefix + '/') : '/';
+		}, 800);
+	}, 'json');
+}
+
 // 快捷登录密钥: 显示/复制/重置
 var quickLoginKey = '';
 function getQuickLoginKeyInfo(){
@@ -1510,7 +1539,7 @@ function getSpeed(sele){
 		if(speed.speed > 0){
 			mspeed = '<span class="pull-right">'+toSize(speed.speed)+'/s</span>';
 		}
-		var body = '<p>'+htmlEncode(speed.title)+' <img src="/static/img/ing.gif"></p>\
+		var body = '<p>'+htmlEncode(speed.title)+' <img src="'+(window.MW_BASE || '')+'/static/img/ing.gif"></p>\
 		<div class="bt-progress"><div class="bt-progress-bar" style="width:'+speed.progress+'%"><span class="bt-progress-text">'+speed.progress+'%</span></div></div>\
 		<p class="f12 c9"><span class="pull-left">'+speed.used+'/'+speed.total+'</span>'+mspeed+'</p>';
 		$(sele).prev().hide();
@@ -1702,14 +1731,14 @@ function getReloads() {
 						if(h.task[g].name.indexOf("扫描") != -1) {
 							b = "<li>\
 								<span class='titlename'>" + htmlEncode(h.task[g].name) + "</span>\
-								<span class='state'>正在扫描<img src='/static/img/ing.gif'> | <a href=\"javascript:removeTask(" + h.task[g].id + ")\">关闭</a></span>\
+								<span class='state'>正在扫描<img src='"+(window.MW_BASE || '')+"/static/img/ing.gif'> | <a href=\"javascript:removeTask(" + h.task[g].id + ")\">关闭</a></span>\
 								<span class='opencmd'></span>\
 								<div class='cmd'>" + c + "</div>\
 							</li>";
 						} else {
 							b = "<li>\
 								<span class='titlename'>" + htmlEncode(h.task[g].name) + "</span>\
-								<span class='state'>正在安装<img src='/static/img/ing.gif'> | <a href=\"javascript:removeTask(" + h.task[g].id + ")\">关闭</a></span>\
+								<span class='state'>正在安装<img src='"+(window.MW_BASE || '')+"/static/img/ing.gif'> | <a href=\"javascript:removeTask(" + h.task[g].id + ")\">关闭</a></span>\
 								<div class='cmd'>" + c + "</div>\
 							</li>";
 						}
@@ -1718,7 +1747,7 @@ function getReloads() {
 								<div class='line-progress' style='width:" + h.msg.pre + "%'></div>\
 								<span class='titlename'>" + htmlEncode(h.task[g].name) + "<a style='margin-left:130px;'>" + (toSize(h.msg.used) + "/" + toSize(h.msg.total)) + "</a></span>\
 								<span class='com-progress'>" + h.msg.pre + "%</span>\
-								<span class='state'>下载中<img src='/static/img/ing.gif'> | <a href=\"javascript:removeTask(" + h.task[g].id + ")\">"+lan.public.close+"</a></span>\
+								<span class='state'>下载中<img src='"+(window.MW_BASE || '')+"/static/img/ing.gif'> | <a href=\"javascript:removeTask(" + h.task[g].id + ")\">"+lan.public.close+"</a></span>\
 							</li>"
 					}
 				} else {
@@ -1850,7 +1879,7 @@ function webShell() {
     var termCols = 83;
     var termRows = 21;
     var sendTotal = 0;
-    if(!socket)socket = io.connect();
+    if(!socket)socket = io.connect({path: (window.MW_BASE || '') + '/socket.io'});
     var term = new Terminal({ cols: termCols, rows: termRows, screenKeys: true, useStyle: true});
 
     term.open();

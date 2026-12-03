@@ -80,7 +80,7 @@ function rocket(sum, m) {
 //释放内存
 function reMemory() {
     setTimeout(function() {
-        $(".mem-release").find('.mask').css({ 'color': '#20a53a', 'font-size': '14px' }).html('<span style="display:none">1</span>' + lan.index.memre_ok_0 + ' <img src="/static/img/ings.gif">');
+        $(".mem-release").find('.mask').css({ 'color': '#20a53a', 'font-size': '14px' }).html('<span style="display:none">1</span>' + lan.index.memre_ok_0 + ' <img src="'+(window.MW_BASE || '')+'/static/img/ings.gif">');
         $.post('/system/rememory', '', function(rdata) {
             var percent = getPercent(rdata.memRealUsed, rdata.memTotal);
             var memText = Math.round(rdata.memRealUsed) + "/" + Math.round(rdata.memTotal) + " (MB)";
@@ -165,7 +165,7 @@ function getDiskInfo() {
 
 //清理垃圾
 function clearSystem() {
-    var loadT = layer.msg('正在清理系统垃圾 <img src="/static/img/ing.gif">', { icon: 16, time: 0, shade: [0.3, "#000"] });
+    var loadT = layer.msg('正在清理系统垃圾 <img src="'+(window.MW_BASE || '')+'/static/img/ing.gif">', { icon: 16, time: 0, shade: [0.3, "#000"] });
     $.get('/system?action=ClearSystem', function(rdata) {
         layer.close(loadT);
         layer.msg('清理完成,共清理[' + rdata[0] + ']个文件,释放[' + toSize(rdata[1]) + ']磁盘空间!', { icon: 1 });
@@ -806,7 +806,7 @@ function pluginInit(){
                 var pn_checked = '<input id="data_'+htmlEncode(rdata[i]['name'])+'" type="checkbox" disabled="disabled" checked>';
             }
             
-            plugin_list += '<li><span class="ico"><img src="/plugins/file?name='+htmlEncode(rdata[i]['name'])+'&f=ico.png"></span>\
+            plugin_list += '<li><span class="ico"><img src="'+(window.MW_BASE || '')+'/plugins/file?name='+htmlEncode(rdata[i]['name'])+'&f=ico.png"></span>\
             <span class="name">\
                 <select id="select_'+htmlEncode(rdata[i]['name'])+'" class="sl-s-info">'+select_list+'</select>\
             </span>\

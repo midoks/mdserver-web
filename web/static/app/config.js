@@ -1228,7 +1228,7 @@ function setTempAccess(){
 									</ul>\
 								</div>",
 							success:function(){
-								var temp_link = "".concat(location.origin, "/login?tmp_token=").concat(rdata.token);
+								var temp_link = "".concat(location.origin, (window.MW_BASE || ''), "/login?tmp_token=").concat(rdata.token);
 								$('#temp_link').val(temp_link);
 
 								copyText(temp_link);
