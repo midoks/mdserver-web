@@ -1320,23 +1320,27 @@ class mainClass(object):
 
     def get_runlevel_state(self):
         data = mw.execShell('runlevel')
-        if data[0] == 'unknown':
-            sys_data = mw.execShell('systemctl get-default')
-            target = sys_data[0].strip()
-            if target == 'poweroff.target':
-                return '0'
-            elif target == 'rescue.target':
-                return '1'
-            elif target == 'multi-user.target':
-                return '3'
-            elif target == 'graphical.target':
-                return '5'
-            elif target == 'reboot.target':
-                return '6'
-            else:
-                return '5'
+        output = (data[0] or '').strip()
+        parts = output.split()
+        # runlevel 正常输出 "N 3"(上一级别 当前级别), 取最后一项
+        # 输出为空/unknown/字段不足(如容器、最小化系统)时走 systemctl 兜底
+        if output != 'unknown' and len(parts) >= 2:
+            return parts[-1]
+
+        sys_data = mw.execShell('systemctl get-default')
+        target = sys_data[0].strip()
+        if target == 'poweroff.target':
+            return '0'
+        elif target == 'rescue.target':
+            return '1'
+        elif target == 'multi-user.target':
+            return '3'
+        elif target == 'graphical.target':
+            return '5'
+        elif target == 'reboot.target':
+            return '6'
         else:
-            return data[0].split(' ')[1]
+            return '5'
 
     # 外部接口，设置软件运行环境，不能设置0，6
     def set_runlevel_state(self, get):
