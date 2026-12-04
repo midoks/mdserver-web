@@ -153,6 +153,19 @@ def getLoadAverage():
     return data
 
 def getSystemVersion():
+    # 系统版本不会变化, 缓存避免每次 system_total 都执行 uname/cat 等 shell
+    now = time.time()
+    if _SYS_VERSION_CACHE['data'] is not None and now < _SYS_VERSION_CACHE['expire']:
+        return _SYS_VERSION_CACHE['data']
+    data = _getSystemVersion()
+    _SYS_VERSION_CACHE['data'] = data
+    _SYS_VERSION_CACHE['expire'] = now + _SYS_VERSION_TTL
+    return data
+
+_SYS_VERSION_CACHE = {'data': None, 'expire': 0}
+_SYS_VERSION_TTL = 300
+
+def _getSystemVersion():
     # 取操作系统版本
     current_os = mw.getOs()
     # sys_temper = self.getSystemDeviceTemperature()

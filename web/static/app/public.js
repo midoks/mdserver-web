@@ -1126,10 +1126,10 @@ function getTaskCount() {
 		$.get("/task/count", '', function(data) {
 			$(".task").text(data.data);
 		},'json').always(function(){
-			setTimeout(taskCountPoll, 6000);
+			setTimeout(taskCountPoll, 15000);
 		});
 	} else {
-		setTimeout(taskCountPoll, 6000);
+		setTimeout(taskCountPoll, 15000);
 	}
 })();
 
@@ -3065,10 +3065,10 @@ $(function() {
 					location.reload();
 				}
 			},'json').always(function(){
-				setTimeout(checkLoginPoll, 6000);
+				setTimeout(checkLoginPoll, 15000);
 			});
 		} else {
-			setTimeout(checkLoginPoll, 6000);
+			setTimeout(checkLoginPoll, 15000);
 		}
 	})();
 	autoHeight();
