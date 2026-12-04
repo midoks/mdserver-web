@@ -1119,7 +1119,7 @@ function getTaskCount() {
 		$(".task").text(data.data);
 	},'json');
 }
-getTaskCount();
+// getTaskCount();
 // 用 setTimeout 链 + 完成回调替代 setInterval, 防止请求堆积; 页面隐藏时跳过
 (function taskCountPoll(){
 	if (!document.hidden) {
