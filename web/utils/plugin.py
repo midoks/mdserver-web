@@ -169,7 +169,7 @@ class plugin(object):
     def init(self):
         plugin_names = {
             'openresty': '1.31.9',
-            'php': '74',
+            'php': '82',
             'swap': '1.1',
             'mysql': '5.7',
             'phpmyadmin': '4.4.15',
