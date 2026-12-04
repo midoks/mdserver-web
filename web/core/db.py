@@ -32,6 +32,12 @@ _CONN_POOL_MAX = 8
 # 表字段缓存: 避免每次 SELECT * 都执行 PRAGMA table_info
 _FIELD_CACHE = {}
 
+# 并发上限: 同一时刻执行 SQL 的线程数
+# 与 plugin.py 的 _PLUGIN_STATUS_SEM 同一思路, 用信号量限制并发,
+# 避免请求线程 + 后台任务线程同时争抢 sqlite 锁, 造成整体排队变慢
+_DB_MAX_CONCURRENCY = 4
+_DB_SEM = threading.Semaphore(_DB_MAX_CONCURRENCY)
+
 def _getConnPool():
     pool = getattr(_CONN_POOL, 'conns', None)
     if pool is None:
@@ -107,19 +113,24 @@ class Sql():
         conn = sqlite3.connect(self.__DB_FILE, timeout=self.CONN_TIMEOUT,
                                cached_statements=256)
         conn.text_factory = str
-        # 写锁被占用时等待, 而不是立即失败
-        conn.execute("PRAGMA busy_timeout = %d" % self.BUSY_TIMEOUT)
-        # WAL: 读写不互斥, 支持多进程/多线程并发读, 写入串行化
-        journal_mode = 'delete'
+        # 初始化 PRAGMA 也要抢写锁(尤其 journal_mode=WAL), 同样纳入并发限制
+        _DB_SEM.acquire()
         try:
-            row = conn.execute("PRAGMA journal_mode = WAL").fetchone()
-            if row:
-                journal_mode = str(row[0]).lower()
-        except sqlite3.Error:
-            pass
-        # WAL 模式下 NORMAL 在保证一致性的同时减少刷盘次数
-        if journal_mode == 'wal':
-            conn.execute("PRAGMA synchronous = NORMAL")
+            # 写锁被占用时等待, 而不是立即失败
+            conn.execute("PRAGMA busy_timeout = %d" % self.BUSY_TIMEOUT)
+            # WAL: 读写不互斥, 支持多进程/多线程并发读, 写入串行化
+            journal_mode = 'delete'
+            try:
+                row = conn.execute("PRAGMA journal_mode = WAL").fetchone()
+                if row:
+                    journal_mode = str(row[0]).lower()
+            except sqlite3.Error:
+                pass
+            # WAL 模式下 NORMAL 在保证一致性的同时减少刷盘次数
+            if journal_mode == 'wal':
+                conn.execute("PRAGMA synchronous = NORMAL")
+        finally:
+            _DB_SEM.release()
         return conn
 
     def __del__(self):
@@ -220,6 +231,15 @@ class Sql():
             self.__OPT_FIELD = field
         return self
 
+    def __exec(self, sql, param=()):
+        # 限制并发执行数: 超过 _DB_MAX_CONCURRENCY 的线程在此排队,
+        # 而不是一起去抢 sqlite 的写锁/读锁
+        _DB_SEM.acquire()
+        try:
+            return self.__DB_CONN.execute(sql, param)
+        finally:
+            _DB_SEM.release()
+
     def getDbField(self,name):
         key = (self.__DB_FILE, name)
         fields = _FIELD_CACHE.get(key)
@@ -227,7 +247,7 @@ class Sql():
             return fields
         self.__getConn()
         sql = "PRAGMA table_info(%s)" % name
-        result = self.__DB_CONN.execute(sql)
+        result = self.__exec(sql)
         data = result.fetchall()
 
         fields = []
@@ -252,7 +272,7 @@ class Sql():
                 print(sql)
                 print(self.__OPT_PARAM)
                 
-            result = self.__DB_CONN.execute(sql, self.__OPT_PARAM)
+            result = self.__exec(sql, self.__OPT_PARAM)
             data = result.fetchall()
             if len(data) == 0:
                 return data
@@ -279,7 +299,7 @@ class Sql():
                 self.__OPT_WHERE + self.__OPT_GROUP + self.__OPT_ORDER + self.__OPT_LIMIT
             # if mw.isDebugMode():
             #     print(sql, self.__OPT_PARAM)
-            result = self.__DB_CONN.execute(sql, self.__OPT_PARAM)
+            result = self.__exec(sql, self.__OPT_PARAM)
             data = result.fetchall()
             # 构造字典系列
             if self.__OPT_FIELD != "*":
@@ -337,7 +357,7 @@ class Sql():
             values = self.checkInput(values[0:len(values) - 1])
             sql = "INSERT INTO " + self.__DB_TABLE + \
                 "(" + keys + ") " + "VALUES(" + values + ")"
-            result = self.__DB_CONN.execute(sql, param)
+            result = self.__exec(sql, param)
             last_id = result.lastrowid
             self.__close()
             self.__DB_CONN.commit()
@@ -398,7 +418,7 @@ class Sql():
             values = values[0:len(values) - 1]
             sql = "INSERT INTO " + self.__DB_TABLE + \
                 "(" + keys + ") " + "VALUES(" + values + ")"
-            result = self.__DB_CONN.execute(sql, param)
+            result = self.__exec(sql, param)
             return True
         except Exception as ex:
             self.__rollback()
@@ -406,7 +426,11 @@ class Sql():
 
     def executemany(self, sql, args):
         self.__getConn()
-        self.__DB_CONN.executemany(sql, args)
+        _DB_SEM.acquire()
+        try:
+            self.__DB_CONN.executemany(sql, args)
+        finally:
+            _DB_SEM.release()
         self.__close()
 
     def commit(self):
@@ -432,7 +456,7 @@ class Sql():
             for arg in self.__OPT_PARAM:
                 tmp.append(arg)
             self.__OPT_PARAM = tuple(tmp)
-            result = self.__DB_CONN.execute(sql, self.__OPT_PARAM)
+            result = self.__exec(sql, self.__OPT_PARAM)
             self.__close()
             self.__DB_CONN.commit()
             return result.rowcount
@@ -448,7 +472,7 @@ class Sql():
                 self.__OPT_WHERE = " WHERE id=?"
                 self.__OPT_PARAM = (id,)
             sql = "DELETE FROM " + self.__DB_TABLE + self.__OPT_WHERE
-            result = self.__DB_CONN.execute(sql, self.__OPT_PARAM)
+            result = self.__exec(sql, self.__OPT_PARAM)
             self.__close()
             self.__DB_CONN.commit()
             return result.rowcount
@@ -459,7 +483,7 @@ class Sql():
     def originExecute(self, sql, param=()):
         self.__getConn()
         try:
-            result = self.__DB_CONN.execute(sql, param)
+            result = self.__exec(sql, param)
             self.__DB_CONN.commit()
             if self.__isDDL(sql):
                 _clearFieldCache()
@@ -473,7 +497,7 @@ class Sql():
         self.__getConn()
         # print sql, param
         try:
-            result = self.__DB_CONN.execute(sql, param)
+            result = self.__exec(sql, param)
             self.__DB_CONN.commit()
             if self.__isDDL(sql):
                 _clearFieldCache()
@@ -486,7 +510,7 @@ class Sql():
         # 执行SQL语句返回数据集
         self.__getConn()
         try:
-            result = self.__DB_CONN.execute(sql, param)
+            result = self.__exec(sql, param)
             # 将元组转换成列表
             # data = map(list, result)
             return result
@@ -499,7 +523,11 @@ class Sql():
         self.__getConn()
         import mw
         script = mw.readFile('data/' + name + '.sql')
-        result = self.__DB_CONN.executescript(script)
+        _DB_SEM.acquire()
+        try:
+            result = self.__DB_CONN.executescript(script)
+        finally:
+            _DB_SEM.release()
         self.__DB_CONN.commit()
         _clearFieldCache()
         return result.rowcount
@@ -509,7 +537,11 @@ class Sql():
         self.__getConn()
         import mw
         script = mw.readFile(filename)
-        result = self.__DB_CONN.executescript(script)
+        _DB_SEM.acquire()
+        try:
+            result = self.__DB_CONN.executescript(script)
+        finally:
+            _DB_SEM.release()
         self.__DB_CONN.commit()
         _clearFieldCache()
         return result.rowcount
