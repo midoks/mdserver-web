@@ -19,6 +19,10 @@ import multiprocessing
 import core.mw as mw
 import thisdb
 
+# 插件状态检查的并发上限: 首页会一次性检查所有插件,
+# 每个插件状态都是一次 Python 子进程启动, 不限速会在首次加载时引发 CPU 风暴
+_PLUGIN_STATUS_SEM = threading.Semaphore(4)
+
 class pg_thread(threading.Thread):
 
     def __init__(self, func, args, name=''):
@@ -26,13 +30,19 @@ class pg_thread(threading.Thread):
         self.name = name
         self.func = func
         self.args = args
-        self.result = self.func(*self.args)
+        self.result = None
+
+    def run(self):
+        # 真正的并发执行点: 原来在 __init__ 里直接调用, 导致"多线程"实际是串行,
+        # 首页刷新插件状态时耗时 = 插件数 x 单次子进程启动时间
+        with _PLUGIN_STATUS_SEM:
+            try:
+                self.result = self.func(*self.args)
+            except Exception:
+                self.result = None
 
     def getResult(self):
-        try:
-            return self.result
-        except Exception:
-            return None
+        return self.result
 
 class plugin(object):
 
@@ -683,6 +693,10 @@ class plugin(object):
     def checkStatusMThreadsByCache(self, info):
         try:
             self.__plugin_status_data = thisdb.getOptionByJson(self.__plugin_status_cachekey, default=None)
+            # 缓存不存在时初始化为空字典, 否则下面回写缓存会抛 TypeError,
+            # 导致每次打开首页都要重新启动全部插件的子进程
+            if self.__plugin_status_data is None:
+                self.__plugin_status_data = {}
             threads = []
             ntmp_list = range(len(info))
             for i in ntmp_list:
