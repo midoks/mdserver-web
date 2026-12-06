@@ -9,6 +9,10 @@ curPath=`pwd`
 rootPath=$(dirname "$curPath")
 rootPath=$(dirname "$rootPath")
 serverPath=$(dirname "$rootPath")
+# 自动版本探测 + 安全下载
+[ -f ${rootPath}/scripts/lib_download.sh ] && source ${rootPath}/scripts/lib_download.sh 2>/dev/null
+[ -f ${rootPath}/scripts/lib_version.sh ] && source ${rootPath}/scripts/lib_version.sh 2>/dev/null
+
 sysName=`uname`
 
 
@@ -54,7 +58,8 @@ fi
 VERSION_ID=`cat /etc/*-release | grep VERSION_ID | awk -F = '{print $2}' | awk -F "\"" '{print $2}'`
 
 
-VERSION=26.10.0.1
+SERIES="26.10"
+VERSION=$(mw_ver_mysql "$SERIES" 2>/dev/null || echo "26.10.0.1")
 # https://dev.mysql.com/get/Downloads/MySQL-9.4/mysql-${VERSION}.tar.gz
 # https://cdn.mysql.com/archives/mysql-9.4/mysql-9.4.0.tar.gz
 Install_mysql()
@@ -99,23 +104,11 @@ Install_mysql()
 		INSTALL_CMD=cmake3
 	fi
 
-	if [ ! -f ${mysqlDir}/mysql-${VERSION}.tar.gz ];then
-		wget -c --no-check-certificate --timeout=60 --tries=5 -O ${mysqlDir}/mysql-${VERSION}.tar.gz --tries=3 https://cdn.mysql.com//Downloads/MySQL-26.10/mysql-${VERSION}.tar.gz
+	if ! mw_valid_file "${mysqlDir}/mysql-${VERSION}.tar.gz" 2048 gz 2>/dev/null; then
+		mw_download "https://cdn.mysql.com/Downloads/MySQL-${SERIES}/mysql-${VERSION}.tar.gz" \
+			"${mysqlDir}/mysql-${VERSION}.tar.gz" 2048 gz \
+			"https://cdn.mysql.com/archives/mysql-${SERIES}/mysql-${VERSION}.tar.gz" || exit 1
 	fi
-
-	#检测文件是否损坏.
-	md5_mysql_ok=99a17d98c0d6062155d2e9807e6f0efd
-	if [ -f ${mysqlDir}/mysql-${VERSION}.tar.gz ];then
-		md5_mysql=`md5sum ${mysqlDir}/mysql-${VERSION}.tar.gz  | awk '{print $1}'`
-		if [ "${md5_mysql_ok}" = "${md5_mysql}" ]; then
-			echo "mysql27.10 file check ok"
-		else
-			# 重新下载
-			rm -rf ${mysqlDir}/mysql-${VERSION}
-			wget -c --no-check-certificate --timeout=60 --tries=5 -O ${mysqlDir}/mysql-${VERSION}.tar.gz --tries=3 https://cdn.mysql.com//Downloads/MySQL-26.10/mysql-${VERSION}.tar.gz
-		fi
-	fi
-
 	if [ ! -d ${mysqlDir}/mysql-${VERSION} ];then
 		 cd ${mysqlDir} && tar -zxvf ${mysqlDir}/mysql-${VERSION}.tar.gz
 	fi

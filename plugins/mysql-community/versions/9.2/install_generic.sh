@@ -11,12 +11,17 @@ curPath=`pwd`
 rootPath=$(dirname "$curPath")
 rootPath=$(dirname "$rootPath")
 serverPath=$(dirname "$rootPath")
+# 自动版本探测 + 安全下载（GitHub/官方源优先，失败自动降级镜像）
+[ -f ${rootPath}/scripts/lib_download.sh ] && source ${rootPath}/scripts/lib_download.sh 2>/dev/null
+[ -f ${rootPath}/scripts/lib_version.sh ] && source ${rootPath}/scripts/lib_version.sh 2>/dev/null
+
 sysName=`uname`
 
 myDir=${serverPath}/source/mysql-community
 
 OS_ARCH=`arch`
-MYSQL_VER=9.2.0
+SERIES="9.2"
+MYSQL_VER=$(mw_ver_mysql "$SERIES" 2>/dev/null || echo "9.2.0")
 SUFFIX_NAME=${MYSQL_VER}-linux-glibc2.28-${OS_ARCH}
 
 # cd /www/server/mdserver-web/plugins/mysql-community && bash install.sh install 9.2
@@ -31,9 +36,11 @@ mkdir -p $serverPath/mysql-community
 # Linux - Generic
 # https://cdn.mysql.com/archives/mysql-9.2/mysql-8.4.2-linux-glibc2.28-x86_64.tar.xz
 # https://cdn.mysql.com/Downloads/MySQL-9.2/mysql-${SUFFIX_NAME}.tar.xz
-if [ ! -f ${myDir}/mysql-${SUFFIX_NAME}.tar.xz ];then
-	wget -c --no-check-certificate --timeout=60 --tries=5 -O ${myDir}/mysql-${SUFFIX_NAME}.tar.xz https://cdn.mysql.com/Downloads/MySQL-9.2/mysql-${SUFFIX_NAME}.tar.xz
-fi
+if ! mw_valid_file "${myDir}/mysql-${SUFFIX_NAME}.tar.xz" 51200 xz 2>/dev/null; then
+		mw_download "https://cdn.mysql.com/Downloads/MySQL-${SERIES}/mysql-${SUFFIX_NAME}.tar.xz" \
+			"${myDir}/mysql-${SUFFIX_NAME}.tar.xz" 51200 xz \
+			"https://cdn.mysql.com/archives/mysql-${SERIES}/mysql-${SUFFIX_NAME}.tar.xz" || exit 1
+	fi
 
 if [ -d ${myDir} ];then
 	cd ${myDir} && tar -Jxf ${myDir}/mysql-${SUFFIX_NAME}.tar.xz

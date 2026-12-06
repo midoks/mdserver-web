@@ -134,19 +134,89 @@ function ChooseProxyURL(){
     HTTP_PREFIX=${PROXY_URL[$INPUT_KEY]}
 }
 
-if [ "$LOCAL_ADDR" != "common" ];then
-	ChooseProxyURL
+# 代理不再在开头阻塞式询问：
+# 安装一律优先 GitHub 直连，失败后由下面的 mw_dl_github 自动轮换代理，
+# 全部失败再降级到 Gitee 国内镜像。ChooseProxyURL 仅保留供手动排错使用。
+HTTP_PREFIX="https://"
 
-	if [ "$HTTP_PREFIX" != "https://" ];then
-		DOMAIN=`echo $HTTP_PREFIX | sed 's|https://||g'`
-		DOMAIN=`echo $DOMAIN | sed 's|/||g'`
-		ping -c 3 $DOMAIN > /dev/null 2>&1
-		if [ "$?" != "0" ];then
-			echo "无效代理地址:${DOMAIN}"
-			exit
+# ============ 引导阶段内置的安全下载函数（此时本地源码尚未下载） ============
+MW_DL_RETRY=5
+MW_DL_DELAY=3
+MW_DL_CONN=30
+MW_DL_MAX=3600
+MW_GH_PROXY_LIST=(
+	"https://ghfast.top/https://"
+	"https://gh-proxy.com/"
+	"https://ghproxy.net/https://"
+)
+
+mw_dl_verify(){
+	local f="$1" min="$2" type="$3"
+	[ -f "$f" ] && [ -s "$f" ] || return 1
+	local sz=$(wc -c < "$f" 2>/dev/null | tr -d ' ')
+	[ -n "$sz" ] && [ "$sz" -ge "$((min*1024))" ] || { echo "校验失败：仅 ${sz:-0} 字节，期望至少 $((min*1024))"; return 1; }
+	local m
+	case "$type" in
+		gz)
+			m=$(od -An -tx1 -N2 "$f" 2>/dev/null | tr -d ' \n')
+			[ "$m" = "1f8b" ] || { echo "校验失败：非 gzip 格式(magic=$m)"; return 1; }
+			gzip -t "$f" >/dev/null 2>&1 || { echo "校验失败：gzip 完整性测试未通过"; return 1; }
+			;;
+		xz)
+			m=$(od -An -tx1 -N6 "$f" 2>/dev/null | tr -d ' \n')
+			[ "$m" = "fd377a585a00" ] || { echo "校验失败：非 xz 格式(magic=$m)"; return 1; }
+			xz -t "$f" >/dev/null 2>&1 || { echo "校验失败：xz 完整性测试未通过"; return 1; }
+			;;
+		*) : ;;
+	esac
+	return 0
+}
+
+mw_dl_fetch(){
+	local url="$1" out="$2" min="$3" type="$4" tmp="$2.part" i
+	rm -f "$tmp"
+	for i in $(seq 1 $MW_DL_RETRY); do
+		echo "  下载 [$i/$MW_DL_RETRY] $url"
+		curl -fL --retry 2 --retry-delay 2 --connect-timeout $MW_DL_CONN \
+			--max-time $MW_DL_MAX -o "$tmp" "$url" 2>/dev/null
+		local rc=$?
+		if [ "$rc" -eq 0 ] && mw_dl_verify "$tmp" "$min" "$type" >/dev/null 2>&1; then
+			mv -f "$tmp" "$out"
+			echo "  下载成功并通过校验: $(du -h "$out" | cut -f1)"
+			return 0
 		fi
+		echo "  第 $i 次失败(curl=$rc)，删除残缺文件后重试"
+		rm -f "$tmp"
+		[ "$i" -lt "$MW_DL_RETRY" ] && sleep $MW_DL_DELAY
+	done
+	return 1
+}
+
+# mw_dl_github <GitHub URL> <输出> <最小KB> <格式> [国内镜像URL...]
+mw_dl_github(){
+	local url="$1" out="$2" min="$3" type="$4"
+	shift 4
+	if mw_dl_verify "$out" "$min" "$type" >/dev/null 2>&1; then
+		echo "已存在且校验通过，跳过下载: $out"
+		return 0
 	fi
-fi
+	rm -f "$out"
+	echo "=== 优先 GitHub 直连 ==="
+	mw_dl_fetch "$url" "$out" "$min" "$type" && return 0
+	local tail="${url#https://github.com/}" p
+	for p in "${MW_GH_PROXY_LIST[@]}"; do
+		echo "=== 直连失败，尝试代理: $p ==="
+		mw_dl_fetch "${p}${tail}" "$out" "$min" "$type" && return 0
+	done
+	for p in "$@"; do
+		[ -z "$p" ] && continue
+		echo "=== 代理失败，尝试国内镜像: $p ==="
+		mw_dl_fetch "$p" "$out" "$min" "$type" && return 0
+	done
+	echo "错误：GitHub 直连、代理、国内镜像全部失败"
+	return 1
+}
+# ==========================================================================
 
 if [ -f /etc/motd ];then
     echo "welcome to mdserver-web panel" > /etc/motd
@@ -227,29 +297,41 @@ if [ $OSNAME != "macos" ];then
 	mkdir -p /www/backup/site
 
 	if [ ! -d /www/server/mdserver-web ];then
-		curl --insecure -sSLo /tmp/master.tar.gz ${HTTP_PREFIX}github.com/midoks/mdserver-web/archive/refs/heads/master.tar.gz
-		cd /tmp && tar -zxvf /tmp/master.tar.gz
+		rm -rf /tmp/mdserver-web-master
+		mw_dl_github "https://github.com/midoks/mdserver-web/archive/refs/heads/master.tar.gz" \
+			/tmp/master.tar.gz 2048 gz \
+			"https://gitee.com/midoks/mdserver-web/repository/archive/master.tar.gz" || {
+			echo "源码下载失败，安装终止"; exit 1; }
+		cd /tmp && tar -zxvf /tmp/master.tar.gz || { echo "源码解压失败，安装终止"; exit 1; }
+		[ -d /tmp/mdserver-web-master ] || { echo "解压后源码目录不存在，安装终止"; exit 1; }
 		mv -f /tmp/mdserver-web-master /www/server/mdserver-web
 		rm -rf /tmp/master.tar.gz
-		rm -rf /tmp/mdserver-web-master
 	fi
 
 	# install acme.sh
 	if [ ! -d /root/.acme.sh ];then
-	    if [ "$LOCAL_ADDR" != "common" ];then
-	        curl --insecure -sSLo /tmp/acme.sh-master.tar.gz ${HTTP_PREFIX}github.com/acmesh-official/acme.sh/archive/refs/heads/master.tar.gz
-	        tar xvzf /tmp/acme.sh-master.tar.gz -C /tmp
-	        cd /tmp/acme.sh-master
-	        bash acme.sh install
-	    else
-	    	curl -fsSL https://get.acme.sh | bash
-	    fi
+		mw_dl_github "https://github.com/acmesh-official/acme.sh/archive/refs/heads/master.tar.gz" \
+			/tmp/acme.sh-master.tar.gz 100 gz \
+			"https://gitee.com/acmesh-official/acme.sh/repository/archive/master.tar.gz" || {
+			echo "acme.sh 下载失败，尝试官方安装脚本"; curl -fsSL https://get.acme.sh | bash; }
+		if [ -f /tmp/acme.sh-master.tar.gz ];then
+			tar xvzf /tmp/acme.sh-master.tar.gz -C /tmp || { echo "acme.sh 解压失败"; exit 1; }
+			( cd /tmp/acme.sh-master && bash acme.sh install )
+			rm -rf /tmp/acme.sh-master /tmp/acme.sh-master.tar.gz
+		fi
 	fi
 fi
 
 echo "use system version: ${OSNAME}"
 if [ "${OSNAME}" = "macos" ];then
-	curl --insecure -fsSL ${HTTP_PREFIX}raw.githubusercontent.com/midoks/mdserver-web/refs/heads/dev/scripts/install/macos.sh | bash
+	# 先下载并校验为普通文件，再执行；避免未验证内容直接进入 bash
+	if mw_dl_github "https://raw.githubusercontent.com/midoks/mdserver-web/refs/heads/dev/scripts/install/macos.sh" \
+		/tmp/mw-macos-install.sh 1 any \
+		"https://gitee.com/midoks/mdserver-web/raw/dev/scripts/install/macos.sh"; then
+		bash /tmp/mw-macos-install.sh
+	else
+		echo "macOS 安装脚本下载失败"; exit 1
+	fi
 else
 	cd /www/server/mdserver-web && bash scripts/install/${OSNAME}.sh
 fi

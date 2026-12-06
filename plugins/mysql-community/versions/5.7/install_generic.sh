@@ -11,12 +11,17 @@ curPath=`pwd`
 rootPath=$(dirname "$curPath")
 rootPath=$(dirname "$rootPath")
 serverPath=$(dirname "$rootPath")
+# 自动版本探测 + 安全下载（GitHub/官方源优先，失败自动降级镜像）
+[ -f ${rootPath}/scripts/lib_download.sh ] && source ${rootPath}/scripts/lib_download.sh 2>/dev/null
+[ -f ${rootPath}/scripts/lib_version.sh ] && source ${rootPath}/scripts/lib_version.sh 2>/dev/null
+
 sysName=`uname`
 
 myDir=${serverPath}/source/mysql-community
 
 OS_ARCH=`arch`
-MYSQL_VER=5.7.44
+SERIES="5.7"
+MYSQL_VER=$(mw_ver_mysql "$SERIES" 2>/dev/null || echo "5.7.44")
 SUFFIX_NAME=${MYSQL_VER}-linux-glibc2.12-${OS_ARCH}
 
 if [ "$OS_ARCH" = "x86_64" ] || [ "$OS_ARCH" = "i686" ];then
@@ -36,8 +41,10 @@ mkdir -p $myDir
 mkdir -p $serverPath/mysql-community
 
 # Linux - Generic
-if [ ! -f ${myDir}/mysql-${SUFFIX_NAME}.tar.gz ];then
-	wget -c --no-check-certificate --timeout=60 --tries=5 -O ${myDir}/mysql-${SUFFIX_NAME}.tar.gz https://cdn.mysql.com/archives/mysql-5.7/mysql-${SUFFIX_NAME}.tar.gz
+if ! mw_valid_file "${myDir}/mysql-${SUFFIX_NAME}.tar.gz" 51200 gz 2>/dev/null; then
+	mw_download "https://cdn.mysql.com/Downloads/MySQL-5.7/mysql-${SUFFIX_NAME}.tar.gz" \
+		"${myDir}/mysql-${SUFFIX_NAME}.tar.gz" 51200 gz \
+		"https://cdn.mysql.com/archives/mysql-5.7/mysql-${SUFFIX_NAME}.tar.gz" || exit 1
 fi
 
 if [ -d ${myDir} ];then

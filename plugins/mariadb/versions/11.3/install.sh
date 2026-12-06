@@ -9,11 +9,16 @@ curPath=`pwd`
 rootPath=$(dirname "$curPath")
 rootPath=$(dirname "$rootPath")
 serverPath=$(dirname "$rootPath")
+# 自动版本探测 + 安全下载（GitHub/官方源优先，失败自动降级镜像）
+[ -f ${rootPath}/scripts/lib_download.sh ] && source ${rootPath}/scripts/lib_download.sh 2>/dev/null
+[ -f ${rootPath}/scripts/lib_version.sh ] && source ${rootPath}/scripts/lib_version.sh 2>/dev/null
+
 sysName=`uname`
 
 mariadbDir=${serverPath}/source/mariadb
 
-MY_VER=11.3.2
+BRANCH="11.3"
+MY_VER=$(mw_ver_mariadb "$BRANCH" 2>/dev/null || echo "11.3.2")
 
 Install_app()
 {
@@ -50,13 +55,10 @@ Install_app()
 	fi
 	# ----- cpu end ------
 
-	# if [ ! -f ${mariadbDir}/mariadb-${MY_VER}.tar.gz ];then
-	# 	wget -c --no-check-certificate --timeout=60 --tries=5 -O ${mariadbDir}/mariadb-${MY_VER}.tar.gz https://mirrors.aliyun.com/mariadb/mariadb-${MY_VER}/source/mariadb-${MY_VER}.tar.gz
-	# fi
-
-	# https://downloads.mariadb.org/interstitial/mariadb-10.9.1/source/mariadb-10.9.1.tar.gz
-	if [ ! -f ${mariadbDir}/mariadb-${MY_VER}.tar.gz ];then
-		wget -c --no-check-certificate --timeout=60 --tries=5 -O ${mariadbDir}/mariadb-${MY_VER}.tar.gz https://archive.mariadb.org/mariadb-${MY_VER}/source/mariadb-${MY_VER}.tar.gz
+	if ! mw_valid_file "${mariadbDir}/mariadb-${MY_VER}.tar.gz" 2048 gz 2>/dev/null; then
+		mw_download "https://mirrors.aliyun.com/mariadb/mariadb-${MY_VER}/source/mariadb-${MY_VER}.tar.gz" \
+			"${mariadbDir}/mariadb-${MY_VER}.tar.gz" 2048 gz \
+			"https://archive.mariadb.org/mariadb-${MY_VER}/source/mariadb-${MY_VER}.tar.gz" || exit 1
 	fi
 
 	if [ ! -d ${mariadbDir}/mariadb-${MY_VER} ];then

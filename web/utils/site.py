@@ -2549,7 +2549,7 @@ export PATH
         acme_dir = mw.getAcmeDir()
         if not os.path.exists(acme_dir):
             try:
-                mw.execShell("curl -sS curl https://get.acme.sh | sh")
+                mw.execShell("curl -fsSL https://get.acme.sh | sh")
             except:
                 pass
         if not os.path.exists(acme_dir):

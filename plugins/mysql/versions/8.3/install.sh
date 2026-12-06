@@ -10,6 +10,10 @@ curPath=`pwd`
 rootPath=$(dirname "$curPath")
 rootPath=$(dirname "$rootPath")
 serverPath=$(dirname "$rootPath")
+# 自动版本探测 + 安全下载
+[ -f ${rootPath}/scripts/lib_download.sh ] && source ${rootPath}/scripts/lib_download.sh 2>/dev/null
+[ -f ${rootPath}/scripts/lib_version.sh ] && source ${rootPath}/scripts/lib_version.sh 2>/dev/null
+
 sysName=`uname`
 
 mysqlDir=${serverPath}/source/mysql
@@ -54,7 +58,8 @@ fi
 VERSION_ID=`cat /etc/*-release | grep VERSION_ID | awk -F = '{print $2}' | awk -F "\"" '{print $2}'`
 
 
-VERSION=8.3.0
+SERIES="8.3"
+VERSION=$(mw_ver_mysql "$SERIES" 2>/dev/null || echo "8.3.0")
 Install_mysql()
 {
 	mkdir -p ${mysqlDir}
@@ -96,22 +101,12 @@ Install_mysql()
 		INSTALL_CMD=cmake3
 	fi
 
-	if [ ! -f ${mysqlDir}/mysql-boost-${VERSION}.tar.gz ];then
-         wget -c --no-check-certificate --timeout=60 --tries=5 -O ${mysqlDir}/mysql-boost-${VERSION}.tar.gz --tries=3 https://cdn.mysql.com//Downloads/MySQL-8.3/mysql-boost-${VERSION}.tar.gz
+	if ! mw_valid_file "${mysqlDir}/mysql-boost-${VERSION}.tar.gz" 2048 gz 2>/dev/null; then
+		mw_download "https://cdn.mysql.com/Downloads/MySQL-${SERIES}/mysql-boost-${VERSION}.tar.gz" \
+			"${mysqlDir}/mysql-boost-${VERSION}.tar.gz" 2048 gz \
+			"https://cdn.mysql.com/archives/mysql-${SERIES}/mysql-boost-${VERSION}.tar.gz" || exit 1
 	fi
 
-	#检测文件是否损坏.
-	md5_mysql_ok=8c2399782217f5391322751c66ea261b
-	if [ -f ${mysqlDir}/mysql-boost-${VERSION}.tar.gz ];then
-		md5_mysql=`md5sum ${mysqlDir}/mysql-boost-${VERSION}.tar.gz  | awk '{print $1}'`
-		if [ "${md5_mysql_ok}" = "${md5_mysql}" ]; then
-			echo "mysql8.3 file  check ok"
-		else
-			# 重新下载
-			rm -rf ${mysqlDir}/mysql-${VERSION}
-			wget -c --no-check-certificate --timeout=60 --tries=5 -O ${mysqlDir}/mysql-boost-${VERSION}.tar.gz --tries=3 https://dev.mysql.com/get/Downloads/MySQL-8.3/mysql-boost-${VERSION}.tar.gz
-		fi
-	fi
 
 	if [ ! -d ${mysqlDir}/mysql-${VERSION} ];then
 		 cd ${mysqlDir} && tar -zxvf  ${mysqlDir}/mysql-boost-${VERSION}.tar.gz
