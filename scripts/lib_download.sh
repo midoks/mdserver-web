@@ -23,6 +23,10 @@
 #   tar : 仅检查体积（tar 无魔数）
 #   any : 仅检查体积与非空
 #
+# 进度：下载时显示 curl 原生进度条（百分比/已下载/速度/剩余时间）。
+# 续传：遇到不支持 Range 的服务器（curl 18/22/33）自动删除分片改为完整下载，
+#       避免 GitHub archive 重定向到 codeload 后 -C - 反复失败卡死。
+#
 
 # ---------------- 可调参数（可用环境变量覆盖） ----------------
 MW_RETRY=${MW_RETRY:-5}                       # 单个地址重试次数
@@ -158,18 +162,31 @@ mw_fetch_once() {
         [ "$remain" -lt "$mt" ] && mt=$remain
 
         mw_log "下载 [$i/$MW_RETRY] $url"
-        # 分片存在且非空时启用断点续传，否则从头下载
+        # 分片存在时尝试断点续传；curl 18/22/33/34 表示服务器不支持 Range 或远端已变，
+        # 此时必须删除分片从头下载，否则会一直卡在 Range 错误（典型：GitHub archive）
         if [ -s "$tmp" ]; then
-            curl -fL -C - --retry 2 --retry-delay "$MW_RETRY_DELAY" \
+            curl -fL --progress-bar -C - --retry 2 --retry-delay "$MW_RETRY_DELAY" \
                  --connect-timeout "$MW_CONNECT_TIMEOUT" --max-time "$mt" \
-                 -o "$tmp" "$url" 2>/dev/null
+                 -o "$tmp" "$url"
+            rc=$?
+            case "$rc" in
+                18|22|33|34)
+                    mw_log "服务器不支持断点续传或远端已变化（curl=$rc），删除分片改为完整下载"
+                    rm -f "$tmp"
+                    curl -fL --progress-bar --retry 2 --retry-delay "$MW_RETRY_DELAY" \
+                         --connect-timeout "$MW_CONNECT_TIMEOUT" --max-time "$mt" \
+                         -o "$tmp" "$url"
+                    rc=$?
+                    ;;
+            esac
         else
             rm -f "$tmp"
-            curl -fL --retry 2 --retry-delay "$MW_RETRY_DELAY" \
+            curl -fL --progress-bar --retry 2 --retry-delay "$MW_RETRY_DELAY" \
                  --connect-timeout "$MW_CONNECT_TIMEOUT" --max-time "$mt" \
-                 -o "$tmp" "$url" 2>/dev/null
+                 -o "$tmp" "$url"
+            rc=$?
         fi
-        rc=$?
+        echo ""  # 进度条结束后换行，避免后续日志与进度条同一行
         if [ "$rc" -eq 0 ] && mw_verify_file "$tmp" "$min_kb" "$type" && \
            mw_verify_sha256 "$tmp" "$sha"; then
             mv -f "$tmp" "$out"

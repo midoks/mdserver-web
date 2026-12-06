@@ -191,14 +191,25 @@ mw_dl_fetch(){
 		[ "$remain" -lt "$mt" ] && mt=$remain
 		echo "  下载 [$i/$MW_DL_RETRY] $url"
 		if [ -s "$tmp" ]; then
-			curl -fL -C - --retry 2 --retry-delay 2 --connect-timeout $MW_DL_CONN \
-				--max-time $mt -o "$tmp" "$url" 2>/dev/null
+			curl -fL --progress-bar -C - --retry 2 --retry-delay 2 --connect-timeout $MW_DL_CONN \
+				--max-time $mt -o "$tmp" "$url"
+			rc=$?
+			case "$rc" in
+				18|22|33|34)
+					echo "  服务器不支持断点续传或远端已变化(curl=$rc)，删除分片改为完整下载"
+					rm -f "$tmp"
+					curl -fL --progress-bar --retry 2 --retry-delay 2 --connect-timeout $MW_DL_CONN \
+						--max-time $mt -o "$tmp" "$url"
+					rc=$?
+					;;
+			esac
 		else
 			rm -f "$tmp"
-			curl -fL --retry 2 --retry-delay 2 --connect-timeout $MW_DL_CONN \
-				--max-time $mt -o "$tmp" "$url" 2>/dev/null
+			curl -fL --progress-bar --retry 2 --retry-delay 2 --connect-timeout $MW_DL_CONN \
+				--max-time $mt -o "$tmp" "$url"
+			rc=$?
 		fi
-		rc=$?
+		echo ""
 		if [ "$rc" -eq 0 ] && mw_dl_verify "$tmp" "$min" "$type" >/dev/null 2>&1; then
 			mv -f "$tmp" "$out"
 			echo "  下载成功并通过校验: $(du -h "$out" | cut -f1)"

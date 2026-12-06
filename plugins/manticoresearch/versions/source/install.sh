@@ -25,7 +25,7 @@ download_file()
 	dst=$2
 	for url in "$src" "https://ghproxy.net/$src" "https://gh-proxy.com/$src" "https://ghfast.top/$src"
 	do
-		if curl -fsSL --retry 2 --connect-timeout 20 -o "$dst" "$url";then
+		if curl -fL --progress-bar --retry 2 --connect-timeout 20 -o "$dst" "$url";then
 			return 0
 		fi
 		rm -f "$dst"
