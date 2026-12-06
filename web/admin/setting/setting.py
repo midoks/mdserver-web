@@ -83,7 +83,7 @@ def set_admin_path():
         '/', '/close', '/login',
         '/do_login', '/site', '/sites',
         '/download_file', '/control', '/crontab',
-        '/firewall', '/files', '/config', '/setting','/monitor'
+        '/firewall', '/files', '/config', '/setting', '/monitor',
         '/soft', '/system', '/code',
         '/ssl', '/plugins', '/hook'
     ]
@@ -230,7 +230,19 @@ def set_password():
 @blueprint.route('/set_port', endpoint='set_port', methods=['POST'])
 @panel_login_required
 def set_port():
-    port = request.form.get('port', '')
+    port = request.form.get('port', '').strip()
+    if not port.isdigit() or not mw.checkPort(port):
+        return mw.returnData(False, '端口必须为 1-65535，且不能是 21/443/888!')
+    # 绑定测试，避免写入非法端口后面板无法启动
+    import socket
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        probe.bind(('0.0.0.0', int(port)))
+    except OSError:
+        return mw.returnData(False, '端口已被占用!')
+    finally:
+        probe.close()
+
     if port != mw.getHostPort():
         from utils.firewall import Firewall as MwFirewall
 

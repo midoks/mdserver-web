@@ -18,7 +18,6 @@ SQLAlchemy>=1.4.54
 Flask-SQLAlchemy>=2.5.1
 pyOpenSSL>=26.0.0
 cryptography>=48.0.1
-configparser>=5.2.0
 python-engineio>=4.13.2
 python-socketio>=5.12.0
 flask-socketio>=5.7.0
@@ -37,7 +36,6 @@ pyotp
 pytz
 supervisor
 pyTelegramBotAPI
-telebot
 pyyaml
 croniter
 bcrypt

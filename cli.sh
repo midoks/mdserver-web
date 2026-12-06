@@ -96,12 +96,7 @@ mw_stop()
     	kill -9 $p > /dev/null 2>&1
     done
 
-    zzpids=`ps -A -o stat,ppid,pid | grep -e '^[Zz]' | awk '{print $2}'`
-    zzpids=($zzpids)
-    for p in ${zzpids[@]}
-    do
-        kill -9 ${p} > /dev/null 2>&1
-    done
+    # 僵尸进程由 init 回收；原逻辑取的是 PPID，会对无关父进程发 SIGKILL，已移除。
 }
 
 case "$1" in

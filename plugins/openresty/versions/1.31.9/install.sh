@@ -16,6 +16,16 @@ type=$2
 
 VERSION=1.31.9.1
 
+# 版本自适应：优先从官方目录探测最新版，失败时沿用本目录的稳定版本
+if [ -f ${rootPath}/scripts/lib_download.sh ];then
+	. ${rootPath}/scripts/lib_download.sh 2>/dev/null
+fi
+if [ -f ${rootPath}/scripts/lib_version.sh ];then
+	. ${rootPath}/scripts/lib_version.sh 2>/dev/null
+	DETECTED_VER=$(mw_ver_openresty 2>/dev/null || true)
+	[ -n "${DETECTED_VER}" ] && VERSION="${DETECTED_VER}"
+fi
+
 openrestyDir=${serverPath}/source/openresty
 
 Install_openresty()
@@ -54,20 +64,12 @@ Install_openresty()
 	mkdir -p ${openrestyDir}
 	echo '正在安装脚本文件...'
 
-	# wget -O openresty-1.21.4.1.tar.gz https://openresty.org/download/openresty-1.21.4.1.tar.gz
-	if [ ! -f ${openrestyDir}/openresty-${VERSION}.tar.gz ];then
-		wget --no-check-certificate -O ${openrestyDir}/openresty-${VERSION}.tar.gz https://openresty.org/download/openresty-${VERSION}.tar.gz -T 60
-	fi
-
-	DOWNLOAD_SIZE=`wc -c ${openrestyDir}/openresty-${VERSION}.tar.gz | awk '{print $1}'`
-	if [ "$DOWNLOAD_SIZE" = "0" ];then
-		echo 'download failed, download again'
-		rm -rf ${openrestyDir}/openresty-${VERSION}.tar.gz
-	fi
-
-	# Last Download Method
-	if [ ! -f ${openrestyDir}/openresty-${VERSION}.tar.gz ];then
-		wget --no-check-certificate -O ${openrestyDir}/openresty-${VERSION}.tar.gz http://dl.midoks.icu/soft/openresty/openresty-${VERSION}.tar.gz -T 60
+	# 统一安全下载：官方源优先，GitHub tag 归档备用，带格式/体积/完整性校验与断点续传
+	if ! mw_valid_file ${openrestyDir}/openresty-${VERSION}.tar.gz 2048 gz;then
+		mw_download "https://openresty.org/download/openresty-${VERSION}.tar.gz" \
+			${openrestyDir}/openresty-${VERSION}.tar.gz 2048 gz \
+			"https://github.com/openresty/openresty/archive/refs/tags/v${VERSION}.tar.gz" || {
+			echo "OpenResty 源码下载失败，安装终止"; exit 1; }
 	fi
 
 	cd ${openrestyDir} && tar -zxvf openresty-${VERSION}.tar.gz
@@ -75,12 +77,14 @@ Install_openresty()
 	OPTIONS=''
 
 	opensslVersion="4.0.2"
+	DETECTED_OSSL=$(mw_ver_openssl 2>/dev/null || true)
+	[ -n "${DETECTED_OSSL}" ] && opensslVersion="${DETECTED_OSSL}"
 	libresslVersion="3.9.1"
 	pcreVersion='8.45'
 	if [ "$sysName" = "Darwin" ];then
 
 		if [ ! -f ${openrestyDir}/pcre-${pcreVersion}.tar.gz ];then
-			wget --no-check-certificate -O ${openrestyDir}/pcre-${pcreVersion}.tar.gz https://netix.dl.sourceforge.net/project/pcre/pcre/${pcreVersion}/pcre-${pcreVersion}.tar.gz
+			wget -O ${openrestyDir}/pcre-${pcreVersion}.tar.gz https://netix.dl.sourceforge.net/project/pcre/pcre/${pcreVersion}/pcre-${pcreVersion}.tar.gz
 		fi
 
 		if [ ! -d ${openrestyDir}/pcre-${pcreVersion} ];then
@@ -89,8 +93,11 @@ Install_openresty()
 		OPTIONS="${OPTIONS} --with-pcre=${openrestyDir}/pcre-${pcreVersion}"
 
 
-		if [ ! -f ${openrestyDir}/openssl-${opensslVersion}.tar.gz ];then
-	        wget --no-check-certificate -O ${openrestyDir}/openssl-${opensslVersion}.tar.gz https://www.openssl.org/source/openssl-${opensslVersion}.tar.gz
+		if ! mw_valid_file ${openrestyDir}/openssl-${opensslVersion}.tar.gz 2048 gz;then
+	        mw_download "https://www.openssl.org/source/openssl-${opensslVersion}.tar.gz" \
+	            ${openrestyDir}/openssl-${opensslVersion}.tar.gz 2048 gz \
+	            "https://mirrors.huaweicloud.com/openssl/source/openssl-${opensslVersion}.tar.gz" || {
+	            echo "OpenSSL 源码下载失败，安装终止"; exit 1; }
 	    fi
 
 	    if [ ! -d ${openrestyDir}/openssl-${opensslVersion} ];then
@@ -105,8 +112,11 @@ Install_openresty()
 		# OPENSSL_LIB_DEPEND_DIR=`brew info openssl@1.1 | grep ${BREW_DIR}/Cellar/openssl@1.1 | cut -d \  -f 1 | awk 'END {print}'`
 		# OPTIONS="${OPTIONS} --with-openssl=${OPENSSL_LIB_DEPEND_DIR}"
 	else
-		if [ ! -f ${openrestyDir}/openssl-${opensslVersion}.tar.gz ];then
-	        wget --no-check-certificate -O ${openrestyDir}/openssl-${opensslVersion}.tar.gz https://www.openssl.org/source/openssl-${opensslVersion}.tar.gz
+		if ! mw_valid_file ${openrestyDir}/openssl-${opensslVersion}.tar.gz 2048 gz;then
+	        mw_download "https://www.openssl.org/source/openssl-${opensslVersion}.tar.gz" \
+	            ${openrestyDir}/openssl-${opensslVersion}.tar.gz 2048 gz \
+	            "https://mirrors.huaweicloud.com/openssl/source/openssl-${opensslVersion}.tar.gz" || {
+	            echo "OpenSSL 源码下载失败，安装终止"; exit 1; }
 	    fi
 
 	    if [ ! -d ${openrestyDir}/openssl-${opensslVersion} ];then
@@ -120,7 +130,7 @@ Install_openresty()
 		OPTIONS="${OPTIONS} --with-http_v3_module"
 
 		# if [ ! -f ${openrestyDir}/libressl-${libresslVersion}.tar.gz ];then
-	    #     wget --no-check-certificate -O ${openrestyDir}/libressl-${libresslVersion}.tar.gz https://ftp.openbsd.org/pub/OpenBSD/LibreSSL/libressl-${libresslVersion}.tar.gz
+	    #     wget -O ${openrestyDir}/libressl-${libresslVersion}.tar.gz https://ftp.openbsd.org/pub/OpenBSD/LibreSSL/libressl-${libresslVersion}.tar.gz
 	    # fi
 
 	    # if [ ! -d ${openrestyDir}/libressl-${libresslVersion} ];then

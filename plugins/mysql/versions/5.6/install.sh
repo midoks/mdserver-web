@@ -60,7 +60,7 @@ VERSION_ID=`cat /etc/*-release | grep VERSION_ID | awk -F = '{print $2}' | awk -
 mysqlDir=${serverPath}/source/mysql
 
 SERIES="5.6"
-VERSION=$(mw_ver_mysql "$SERIES" 2>/dev/null || echo "5.6.51")
+VERSION=$(mw_ver_mysql "$SERIES" 2>/dev/null) || { echo "MySQL 官方版本探测失败，终止安装"; exit 1; }
 Install_mysql()
 {
 	mkdir -p ${mysqlDir}

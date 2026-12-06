@@ -11,7 +11,7 @@ import shutil
 try:
     import tomllib
 except ImportError:
-    print(str(ImportError.Error()))
+    # Python 3.11+ 内置 tomllib；仅老版本回退到 tomli（不可 pip 安装 tomllib）
     import tomli as tomllib
 
 

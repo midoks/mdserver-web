@@ -12,6 +12,7 @@ import os
 import sys
 import re
 import json
+import importlib.util
 import threading
 import subprocess
 import multiprocessing
@@ -972,38 +973,57 @@ class plugin(object):
         # print os.path.exists(py_cmd)
         return (data[0].strip(), data[1].strip())
 
-    # 映射包调用
+    # 映射包调用（安全版：禁止 eval，使用白名单 + 显式模块加载）
     def callback(self, name, func,
         args = '',
         script = 'index',
     ):
-        package = self.__plugin_dir + '/' + name
-        if not os.path.exists(package):
-            return (False, "插件不存在!")
+        # 严格白名单：只允许字母数字下划线和点，且禁止 ..
+        for label, value in (('插件名称', name), ('脚本名称', script)):
+            if not re.fullmatch(r'[A-Za-z0-9_.-]+', value or '') or '..' in value:
+                return (False, '非法的' + label + '!')
+        if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', func or '') or func.startswith('_'):
+            return (False, '非法的函数名称!')
 
-        # 各插件脚本同名(如 index.py),目标插件目录需置于 sys.path 最前
-        if package in sys.path:
-            sys.path.remove(package)
-        sys.path.insert(0, package)
+        base = os.path.realpath(self.__plugin_dir)
+        package = os.path.realpath(os.path.join(base, name))
+        if not package.startswith(base + os.sep) or not os.path.isdir(package):
+            return (False, '插件不存在!')
 
-        # 清除其他插件的同名模块缓存,避免 __import__ 命中错误模块
-        if script in sys.modules:
-            mod_file = getattr(sys.modules[script], '__file__', '') or ''
-            if not mod_file.startswith(package):
-                del sys.modules[script]
+        path = os.path.join(package, script + '.py')
+        if not os.path.isfile(path):
+            return (False, '插件脚本不存在!')
 
-        cmd = "__import__('" + script + "')." + func + '(' + args + ')'
-        data = None
-        
         try:
-            data = eval(cmd)
-        except Exception as e:
-            data = ('', mw.getTracebackInfo())
+            kwargs = json.loads(args) if args else {}
+            if not isinstance(kwargs, dict):
+                return (False, '参数格式错误!')
+        except (ValueError, TypeError):
+            return (False, '参数格式错误!')
 
-        if mw.isDebugMode():
-            print('callback:', cmd)
-            print('return:', data) 
-        return (True, data)
+        # 以文件路径加载，避免不同插件的 index.py 互相命中 sys.modules 缓存
+        mod_name = '_mw_cb_' + re.sub(r'[^A-Za-z0-9_]', '_', name + '_' + script)
+        added_path = package not in sys.path
+        if added_path:
+            sys.path.insert(0, package)
+        try:
+            spec = importlib.util.spec_from_file_location(mod_name, path)
+            if spec is None or spec.loader is None:
+                return (False, '插件加载失败!')
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[mod_name] = mod
+            spec.loader.exec_module(mod)
+            target = getattr(mod, func, None)
+            if not callable(target):
+                return (False, '回调方法不存在!')
+            data = target(kwargs)
+            return (True, data)
+        except Exception:
+            return (False, mw.getTracebackInfo())
+        finally:
+            sys.modules.pop(mod_name, None)
+            if added_path and package in sys.path:
+                sys.path.remove(package)
 
 
 

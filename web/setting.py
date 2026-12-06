@@ -44,9 +44,8 @@ if not os.path.exists(data_dir):
 panel_port = '7200'
 from utils.firewall import Firewall as MwFirewall
 default_port_file = data_dir+'/port.pl'
-if os.path.exists(default_port_file): 
-    panel_port = mw.readFile(default_port_file)
-    panel_port.strip()
+if os.path.exists(default_port_file):
+    panel_port = mw.readFile(default_port_file).strip()
 
 # panel_dbfile = data_dir + "/panel.db"
 # and not os.path.exists(panel_dbfile)

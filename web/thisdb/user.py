@@ -8,6 +8,7 @@
 # Author: midoks <midoks@163.com>
 # ---------------------------------------------------------------------------------
 
+import os
 import core.mw as mw
 
 __field = 'id,name,password,login_ip,login_time,phone,email,add_time,update_time'
@@ -32,6 +33,11 @@ def initAdminUser():
         }
         file_pass_pl = mw.getPanelDataDir() + '/default.pl'
         mw.writeFile(file_pass_pl, password)
+        # 初始密码明文文件仅允许面板属主读取
+        try:
+            os.chmod(file_pass_pl, 0o600)
+        except Exception:
+            pass
         mw.M('users').insert(add_user)
     return True
 

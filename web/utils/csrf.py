@@ -22,10 +22,11 @@ CSRF_COOKIE_MAX_AGE = 1800  # 30 分钟(金融级)
 CSRF_HISTORY_SIZE = 3
 
 # 自动豁免的路径前缀 (GET/HEAD/OPTIONS 天然豁免, 这里处理 POST 豁免)
+# 注意：文件上传是高危写入操作，绝不豁免 CSRF；前端 upload.js 已注入 X-CSRF-Token。
 EXEMPT_PREFIXES = (
     '/static/', '/favicon.ico', '/code', '/login',
     '/quick_login/ticket', '/quick_login/entry',
-    '/download', '/hook', '/down', '/files/upload_file',
+    '/hook',
 )
 
 # 自动豁免的方法
@@ -135,8 +136,12 @@ def apply_csrf_before_request():
     if is_exempt(path):
         return None
 
-    # 3. 主面板 BasicAuth / App-Id 认证接口也豁免 (已在 user_login_check 里自行鉴权)
-    if request.headers.get('App-Id', '') != '' and request.headers.get('App-Secret', '') != '':
+    # 3. API 调用豁免：仅当 App-Id/App-Secret 同时存在且长度合理时跳过 CSRF。
+    #    真正的凭证校验在 panel_login_required 中完成（含 IP 白名单与常量时间比对）。
+    #    跨站请求无法自定义请求头，这本身即构成 CSRF 防护。
+    app_id = request.headers.get('App-Id', '')
+    app_secret = request.headers.get('App-Secret', '')
+    if app_id and len(app_secret) >= 16:
         return None
 
     # 4. 执行校验

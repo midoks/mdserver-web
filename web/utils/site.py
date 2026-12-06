@@ -188,8 +188,21 @@ class sites(object):
 
         site_info = json.loads(site_info)
 
-        self.siteName = self.toPunycode(site_info['domain'].strip().split(':')[0]).strip()
-        self.sitePath = self.toPunycodePath(self.getPath(path.replace(' ', '')))
+        # 首域名同样要经过合法性校验，否则可借 .. 写出 vhost 目录
+        raw_domain = site_info['domain'].strip().split(':')[0]
+        if not re.fullmatch(r'(\*\.)?[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+', raw_domain):
+            return mw.returnData(False, '域名不合法!')
+
+        # 站点目录必须位于网站根目录内，阻断任意路径创建
+        root = os.path.realpath(site_root_dir)
+        raw_path = os.path.realpath(self.getPath(path.replace(' ', '')))
+        if raw_path == root or not raw_path.startswith(root + os.sep):
+            return mw.returnData(False, '站点目录必须位于网站根目录内!')
+        if not mw.checkPort(port.strip()):
+            return mw.returnData(False, '端口不合法!')
+
+        self.siteName = self.toPunycode(raw_domain).strip()
+        self.sitePath = self.toPunycodePath(raw_path)
         self.sitePort = port.strip().replace(' ', '')
         self.phpVersion = version
 
@@ -2548,12 +2561,30 @@ export PATH
         # 检测acme是否安装
         acme_dir = mw.getAcmeDir()
         if not os.path.exists(acme_dir):
+            # 禁止未校验的 curl|sh：下载 GitHub 源码包，校验后执行本地安装脚本
             try:
-                mw.execShell("curl -fsSL https://get.acme.sh | sh")
-            except:
+                import subprocess, tarfile
+                tmp_tar = '/tmp/mw-acme.sh-master.tar.gz'
+                url = 'https://github.com/acmesh-official/acme.sh/archive/refs/heads/master.tar.gz'
+                subprocess.run(['curl', '-fL', '--retry', '3', '--connect-timeout', '30',
+                                '--max-time', '600', '-o', tmp_tar, url],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                if os.path.exists(tmp_tar) and os.path.getsize(tmp_tar) > 100000:
+                    with tarfile.open(tmp_tar, 'r:gz') as tf:
+                        safe = [m for m in tf.getmembers()
+                                if not m.name.startswith('/') and '..' not in m.name.split('/')]
+                        try:
+                            tf.extractall('/tmp', members=safe, filter='data')
+                        except TypeError:
+                            tf.extractall('/tmp', members=safe)
+                    if os.path.isfile('/tmp/acme.sh-master/acme.sh'):
+                        subprocess.run(['bash', '/tmp/acme.sh-master/acme.sh', '--install', '--force'],
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                    os.path.exists(tmp_tar) and os.remove(tmp_tar)
+            except Exception:
                 pass
         if not os.path.exists(acme_dir):
-            return mw.returnData(False, '尝试自动安装ACME失败,请通过以下命令尝试手动安装<p>安装命令: curl https://get.acme.sh | sh</p>')
+            return mw.returnData(False, '尝试自动安装ACME失败，请先通过面板安装脚本安装 acme.sh 后重试')
 
         # 避免频繁执行
         checkAcmeRun = mw.execShell('ps -ef|grep acme.sh |grep -v grep')

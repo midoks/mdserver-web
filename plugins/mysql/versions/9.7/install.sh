@@ -59,7 +59,7 @@ VERSION_ID=`cat /etc/*-release | grep VERSION_ID | awk -F = '{print $2}' | awk -
 
 
 SERIES="9.7"
-VERSION=$(mw_ver_mysql "$SERIES" 2>/dev/null || echo "9.7.4")
+VERSION=$(mw_ver_mysql "$SERIES" 2>/dev/null) || { echo "MySQL 官方版本探测失败，终止安装"; exit 1; }
 Install_mysql()
 {
 	mkdir -p ${mysqlDir}

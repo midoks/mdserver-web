@@ -32,9 +32,16 @@ HTTP_PREFIX="https://"
 # 源码仓库所有者：默认上游 midoks；用自己的 fork 时设为 MW_REPO_OWNER=你的用户名
 MW_REPO_OWNER=${MW_REPO_OWNER:-midoks}
 LOCAL_ADDR=common
-cn=$(curl -fsSL -m 10 -s http://ipinfo.io/json | grep "\"country\": \"CN\"")
-if [ ! -z "$cn" ] || [ "$?" = "0" ] ;then
-	LOCAL_ADDR=cn
+cn=$(curl -fsSL -m 10 http://ipinfo.io/json 2>/dev/null | grep '"country": "CN"')
+[ -n "$cn" ] && LOCAL_ADDR=cn
+
+# 只有上游仓库才降级到 Gitee 镜像；自定义 fork 绝不静默装成上游代码
+if [ "$MW_REPO_OWNER" = "midoks" ];then
+	MW_GITEE_MIRROR="https://gitee.com/midoks/mdserver-web/repository/archive/master.tar.gz"
+	MW_GITEE_MIRROR_MACOS="https://gitee.com/midoks/mdserver-web/raw/dev/scripts/install/macos.sh"
+else
+	MW_GITEE_MIRROR=""
+	MW_GITEE_MIRROR_MACOS=""
 fi
 
 if [ "$LOCAL_ADDR" != "common" ];then
@@ -146,9 +153,10 @@ MW_DL_RETRY=5
 MW_DL_DELAY=3
 MW_DL_CONN=30
 MW_DL_MAX=3600
+MW_DL_TOTAL=${MW_DL_TOTAL:-900}
 MW_GH_PROXY_LIST=(
 	"https://ghfast.top/https://"
-	"https://gh-proxy.com/"
+	"https://gh-proxy.com/https://"
 	"https://ghproxy.net/https://"
 )
 
@@ -175,22 +183,35 @@ mw_dl_verify(){
 }
 
 mw_dl_fetch(){
-	local url="$1" out="$2" min="$3" type="$4" tmp="$2.part" i
-	rm -f "$tmp"
+	local url="$1" out="$2" min="$3" type="$4" tmp="$2.part" i rc remain mt
+	local deadline=$((SECONDS + MW_DL_TOTAL))
 	for i in $(seq 1 $MW_DL_RETRY); do
+		[ "$SECONDS" -ge "$deadline" ] && { echo "  总体超时(${MW_DL_TOTAL}s): $url"; return 1; }
+		remain=$((deadline - SECONDS)); mt=$MW_DL_MAX
+		[ "$remain" -lt "$mt" ] && mt=$remain
 		echo "  下载 [$i/$MW_DL_RETRY] $url"
-		curl -fL --retry 2 --retry-delay 2 --connect-timeout $MW_DL_CONN \
-			--max-time $MW_DL_MAX -o "$tmp" "$url" 2>/dev/null
-		local rc=$?
+		if [ -s "$tmp" ]; then
+			curl -fL -C - --retry 2 --retry-delay 2 --connect-timeout $MW_DL_CONN \
+				--max-time $mt -o "$tmp" "$url" 2>/dev/null
+		else
+			rm -f "$tmp"
+			curl -fL --retry 2 --retry-delay 2 --connect-timeout $MW_DL_CONN \
+				--max-time $mt -o "$tmp" "$url" 2>/dev/null
+		fi
+		rc=$?
 		if [ "$rc" -eq 0 ] && mw_dl_verify "$tmp" "$min" "$type" >/dev/null 2>&1; then
 			mv -f "$tmp" "$out"
 			echo "  下载成功并通过校验: $(du -h "$out" | cut -f1)"
 			return 0
 		fi
-		echo "  第 $i 次失败(curl=$rc)，删除残缺文件后重试"
-		rm -f "$tmp"
+		if [ "$rc" -eq 0 ]; then
+			echo "  第 $i 次校验失败，删除损坏文件后重试"; rm -f "$tmp"
+		else
+			echo "  第 $i 次网络失败(curl=$rc)，保留分片用于断点续传"
+		fi
 		[ "$i" -lt "$MW_DL_RETRY" ] && sleep $MW_DL_DELAY
 	done
+	rm -f "$tmp"
 	return 1
 }
 
@@ -205,7 +226,7 @@ mw_dl_github(){
 	rm -f "$out"
 	echo "=== 优先 GitHub 直连 ==="
 	mw_dl_fetch "$url" "$out" "$min" "$type" && return 0
-	local tail="${url#https://github.com/}" p
+	local tail="${url#https://}" p
 	for p in "${MW_GH_PROXY_LIST[@]}"; do
 		echo "=== 直连失败，尝试代理: $p ==="
 		mw_dl_fetch "${p}${tail}" "$out" "$min" "$type" && return 0
@@ -301,8 +322,7 @@ if [ $OSNAME != "macos" ];then
 	if [ ! -d /www/server/mdserver-web ];then
 		rm -rf /tmp/mdserver-web-master
 		mw_dl_github "https://github.com/${MW_REPO_OWNER}/mdserver-web/archive/refs/heads/master.tar.gz" \
-			/tmp/master.tar.gz 2048 gz \
-			"https://gitee.com/midoks/mdserver-web/repository/archive/master.tar.gz" || {
+			/tmp/master.tar.gz 2048 gz "$MW_GITEE_MIRROR" || {
 			echo "源码下载失败，安装终止"; exit 1; }
 		cd /tmp && tar -zxvf /tmp/master.tar.gz || { echo "源码解压失败，安装终止"; exit 1; }
 		[ -d /tmp/mdserver-web-master ] || { echo "解压后源码目录不存在，安装终止"; exit 1; }
@@ -315,7 +335,7 @@ if [ $OSNAME != "macos" ];then
 		mw_dl_github "https://github.com/acmesh-official/acme.sh/archive/refs/heads/master.tar.gz" \
 			/tmp/acme.sh-master.tar.gz 100 gz \
 			"https://gitee.com/acmesh-official/acme.sh/repository/archive/master.tar.gz" || {
-			echo "acme.sh 下载失败，尝试官方安装脚本"; curl -fsSL https://get.acme.sh | bash; }
+			echo "acme.sh 下载失败，安装终止（禁止执行未校验的远程脚本）"; exit 1; }
 		if [ -f /tmp/acme.sh-master.tar.gz ];then
 			tar xvzf /tmp/acme.sh-master.tar.gz -C /tmp || { echo "acme.sh 解压失败"; exit 1; }
 			( cd /tmp/acme.sh-master && bash acme.sh install )
@@ -327,9 +347,9 @@ fi
 echo "use system version: ${OSNAME}"
 if [ "${OSNAME}" = "macos" ];then
 	# 先下载并校验为普通文件，再执行；避免未验证内容直接进入 bash
-	if mw_dl_github "https://raw.githubusercontent.com/midoks/mdserver-web/refs/heads/dev/scripts/install/macos.sh" \
+	if mw_dl_github "https://raw.githubusercontent.com/${MW_REPO_OWNER}/mdserver-web/refs/heads/dev/scripts/install/macos.sh" \
 		/tmp/mw-macos-install.sh 1 any \
-		"https://gitee.com/midoks/mdserver-web/raw/dev/scripts/install/macos.sh"; then
+		"$MW_GITEE_MIRROR_MACOS"; then
 		bash /tmp/mw-macos-install.sh
 	else
 		echo "macOS 安装脚本下载失败"; exit 1
@@ -372,7 +392,12 @@ endTime=`date +%s`
 ((outTime=(${endTime}-${startTime})/60))
 echo -e "Time consumed:\033[32m $outTime \033[0mMinute!"
 
-} 1> >(tee $LOG_FILE) 2>&1
+} 2>&1 | tee "$LOG_FILE"
+INSTALL_RC=${PIPESTATUS[0]}
+if [ "$INSTALL_RC" -ne 0 ]; then
+	echo -e "\n安装失败（退出码 ${INSTALL_RC}），请查看日志: ${LOG_FILE}"
+	exit "$INSTALL_RC"
+fi
 
 echo -e "\nInstall completed. If error occurs, please contact us with the log file mw-install.log ."
 echo "安装完毕，如果出现错误，请带上同目录下的安装日志 mw-install.log 联系我们反馈."

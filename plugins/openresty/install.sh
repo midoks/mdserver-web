@@ -41,7 +41,7 @@ else
 fi
 
 if [ "${action}" = "upgrade" ];then
-	sh -x $curPath/versions/$2/install.sh $1
+	bash -x $curPath/versions/$2/install.sh $1
 	
 	echo "${VERSION}" > $serverPath/openresty/version.pl
 
@@ -75,7 +75,7 @@ if [ "${action}" = "uninstall" ];then
 	rm -rf $serverPath/openresty
 fi
 
-sh -x $curPath/versions/$2/install.sh $1
+bash -x $curPath/versions/$2/install.sh $1
 
 if [ "${action}" = "install" ] && [ -d $serverPath/openresty ];then
 	echo "${VERSION}" > $serverPath/openresty/version.pl

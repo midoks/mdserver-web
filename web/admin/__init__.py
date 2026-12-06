@@ -243,11 +243,24 @@ def inject_global_variables():
 # socketio = SocketIO(manage_session=False, async_mode='threading',
 #                     logger=False, engineio_logger=False, debug=False,
 #                     ping_interval=25, ping_timeout=120)
+def _socket_cors_origin(origin):
+    """只允许同源 WebSocket，避免任意站点跨域连接 WebSSH。"""
+    host = request.headers.get('Host', '')
+    if host and origin in ('http://' + host, 'https://' + host):
+        return origin
+    return None
+
 socketio = SocketIO(logger=False,
     engineio_logger=False,
-    cors_allowed_origins="*",
+    cors_allowed_origins=_socket_cors_origin,
     async_mode='threading')
 socketio.init_app(app)
+
+@socketio.on('connect')
+def socket_connect(auth=None):
+    if not isLogined():
+        return False
+    return True
 
 @socketio.on('webssh_websocketio')
 def webssh_websocketio(data):

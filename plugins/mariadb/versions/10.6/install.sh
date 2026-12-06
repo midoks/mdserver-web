@@ -17,7 +17,7 @@ sysName=`uname`
 mariadbDir=${serverPath}/source/mariadb
 
 BRANCH="10.6"
-MY_VER=$(mw_ver_mariadb "$BRANCH" 2>/dev/null || echo "10.6.28")
+MY_VER=$(mw_ver_mariadb "$BRANCH" 2>/dev/null) || { echo "MariaDB 官方版本探测失败，终止安装"; exit 1; }
 
 Install_app()
 {
@@ -56,9 +56,9 @@ Install_app()
 
 	# https://mirrors.aliyun.com/mariadb/mariadb-10.8.3/source/mariadb-10.8.3.tar.gz
 	if ! mw_valid_file "${mariadbDir}/mariadb-${MY_VER}.tar.gz" 2048 gz 2>/dev/null; then
-		mw_download "https://mirrors.aliyun.com/mariadb/mariadb-${MY_VER}/source/mariadb-${MY_VER}.tar.gz" \
+		mw_download "https://archive.mariadb.org/mariadb-${MY_VER}/source/mariadb-${MY_VER}.tar.gz" \
 			"${mariadbDir}/mariadb-${MY_VER}.tar.gz" 2048 gz \
-			"https://archive.mariadb.org/mariadb-${MY_VER}/source/mariadb-${MY_VER}.tar.gz" || exit 1
+			"https://mirrors.aliyun.com/mariadb/mariadb-${MY_VER}/source/mariadb-${MY_VER}.tar.gz" || exit 1
 	fi
 
 	if [ ! -d ${mariadbDir}/mariadb-${MY_VER} ];then

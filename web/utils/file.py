@@ -30,9 +30,14 @@ def uploadSegment(path,name,size,start,dir_mode,file_mode,b64_data,upload_files)
     if name.find('./') != -1 or path.find('./') != -1:
         return mw.returnData(False, '错误的参数')
 
+    # 分片上传目录同样限制在业务范围内，阻断路径穿越
+    path = safe_resolve(path)
+    if path is None:
+        return mw.returnData(False, '非法的上传目录!')
+
     if not os.path.exists(path):
         os.makedirs(path, 493)
-        if not dir_mode != '' or not file_mode != '':
+        if dir_mode == '' and file_mode == '':
             mw.setMode(path)
 
     save_path = os.path.join(path, name + '.' + str(int(size)) + '.upload.tmp')
@@ -70,7 +75,7 @@ def uploadSegment(path,name,size,start,dir_mode,file_mode,b64_data,upload_files)
 
     os.renames(save_path, new_name)
 
-    if dir_mode != '' and dir_mode != '':
+    if dir_mode != '' and file_mode != '':
         mode_tmp1 = dir_mode.split(',')
         mw.setMode(path, mode_tmp1[0])
         mw.setOwn(path, mode_tmp1[1])
@@ -444,12 +449,12 @@ def createFile(file_path):
         if not os.path.exists(_path):
             os.makedirs(_path)
         open(file_path, 'w+').close()
-        setFileAccept(file)
+        setFileAccept(file_path)
         msg = mw.getInfo('创建文件[{1}]成功!', (file_path,))
         mw.writeLog('文件管理', msg)
         return mw.returnData(True, '文件创建成功!')
     except Exception as e:
-        return mw.returnData(True, '文件创建失败:'+str(e))
+        return mw.returnData(False, '文件创建失败:'+str(e))
 
 def createDir(path):
     try:
@@ -498,9 +503,44 @@ def checkDir(path):
         mw.getRootDir())
     return not path in sense_dir
 
+# 统一的安全路径解析：只允许面板业务目录，阻断 /etc、/root 等系统路径与 ../ 穿越
+def safe_resolve(path, allow_roots=None):
+    try:
+        real = os.path.realpath(path or '')
+    except Exception:
+        return None
+    deny_roots = (
+        '/etc', '/root', '/boot', '/bin', '/sbin', '/usr',
+        '/lib', '/lib32', '/lib64', '/proc', '/sys', '/dev',
+        '/run', '/var/spool', '/var/lib',
+    )
+    for d in deny_roots:
+        if real == d or real.startswith(d + os.sep):
+            return None
+    if allow_roots is None:
+        allow_roots = [
+            mw.getWwwDir(), mw.getServerDir(),
+            mw.getBackupDir(), mw.getLogsDir(),
+        ]
+        try:
+            for s in mw.M('sites').field('path').select():
+                if s.get('path'):
+                    allow_roots.append(s['path'])
+        except Exception:
+            pass
+    for root in allow_roots:
+        if not root:
+            continue
+        r = os.path.realpath(root)
+        if real == r or real.startswith(r + os.sep):
+            return real
+    return None
+
 def getFileBody(path):
-    if not os.path.exists(path):
-        return mw.returnData(False, '文件不存在', (path,))
+    real = safe_resolve(path)
+    if real is None or not os.path.isfile(real):
+        return mw.returnData(False, '文件不存在或路径不合法', (path,))
+    path = real
 
     # if os.path.getsize(path) > 2097152:
     #     return mw.returnData(False, '不能在线编辑大于2MB的文件!')
@@ -537,11 +577,10 @@ def isSafeSavePath(path):
     except Exception:
         return False
 
-    # 禁止覆盖面板自身代码，除开发模式
-    if not mw.isDebugMode():
-        panel_dir = os.path.realpath(mw.getPanelDir())
-        if real == panel_dir or real.startswith(panel_dir + os.sep):
-            return False
+    # 任何模式下都禁止覆盖面板自身代码，防止写入 Python 模块导致 RCE
+    panel_dir = os.path.realpath(mw.getPanelDir())
+    if real == panel_dir or real.startswith(panel_dir + os.sep):
+        return False
 
     # 系统敏感目录一律禁止写入
     deny_roots = (
@@ -608,7 +647,7 @@ def sortAllFileList(path, ftype = 'mtime', sort = 'desc', search = '',limit = 30
 
 def getAllDirList(path, page=1, size=10, order = '', search=None):
     if page < 1:
-        page == 1
+        page = 1
 
     data = {}
     dirnames = []
@@ -645,7 +684,7 @@ def getAllDirList(path, page=1, size=10, order = '', search=None):
 
 def getDirList(path, page=1, size=10, order = '', search=None):
     if page < 1:
-        page == 1
+        page = 1
 
     data = {}
     dirnames = []
@@ -796,8 +835,10 @@ def getSysUserList():
     return ['root','mysql','www']
 
 def fileDelete(path):
-    if not os.path.exists(path):
-        return mw.returnData(False, '指定文件不存在!')
+    real = safe_resolve(path)
+    if real is None or not os.path.isfile(real):
+        return mw.returnData(False, '非法的文件路径!')
+    path = real
 
     # 检查是否为.user.ini
     if path.find('.user.ini') >= 0:
@@ -819,11 +860,17 @@ def fileDelete(path):
         return mw.returnData(False, '删除文件失败!')
 
 def dirDelete(path):
-    if not os.path.exists(path):
-        return mw.returnData(False, '指定文件不存在!')
+    real = safe_resolve(path)
+    if real is None or not os.path.isdir(real):
+        return mw.returnData(False, '非法的目录路径!')
+    # 禁止删除网站根目录、面板目录等顶层目录
+    protected = (os.path.realpath(mw.getWwwDir()), os.path.realpath(mw.getServerDir()))
+    if real in protected:
+        return mw.returnData(False, '禁止删除系统根目录!')
+    path = real
 
-    # 检查是否为.user.ini
-    if path.find('.user.ini'):
+    # 检查是否为.user.ini（find 返回 -1 时为 False，原写法恒为真）
+    if path.find('.user.ini') >= 0:
         chattr = shutil.which('chattr')
         if chattr:
             subprocess.run([chattr, '-i', '--', path],
@@ -833,10 +880,10 @@ def dirDelete(path):
         if recycle_bin == 'open':
             if mvRecycleBin(path):
                 return mw.returnData(True, '已将文件移动到回收站!')
-        mw.execShell('rm -rf ' + mw.quote(path))
+        shutil.rmtree(path)
         mw.writeLog('文件管理', '删除{1}成功！', (path,))
         return mw.returnData(True, '删除文件成功!')
-    except:
+    except Exception:
         return mw.returnData(False, '删除文件失败!')
 
 # 关闭

@@ -59,10 +59,25 @@ echo "system:${OSNAME}:${VERSION_ID}"
 
 HTTP_PREFIX="https://"
 LOCAL_ADDR=common
-cn=$(curl -fsSL -m 10 -s http://ipinfo.io/json | grep "\"country\": \"CN\"")
-if [ ! -z "$cn" ] || [ "$?" = "0" ] ;then
-    LOCAL_ADDR=cn
-fi
+cn=$(curl -fsSL -m 10 http://ipinfo.io/json 2>/dev/null | grep '"country": "CN"')
+[ -n "$cn" ] && LOCAL_ADDR=cn
+
+# 依赖安装失败必须中止安装，不能吞错后继续启动 gunicorn
+install_reqs(){
+    local f="$1" pkg failed=0
+    [ -f "$f" ] || return 0
+    while IFS= read -r pkg || [ -n "$pkg" ]; do
+        pkg=$(echo "$pkg" | sed 's/[[:space:]]//g')
+        [ -z "$pkg" ] && continue
+        case "$pkg" in \#*) continue;; esac
+        echo "安装依赖: $pkg"
+        pip3 install "$pkg" -i "$PIPSRC" || failed=1
+    done < "$f"
+    if [ "$failed" -ne 0 ]; then
+        echo "错误：依赖安装失败，请检查 $f 后重新安装"; exit 1
+    fi
+    return 0
+}
 
 PIPSRC="https://pypi.python.org/simple"
 if [ "$LOCAL_ADDR" != "common" ];then
@@ -88,10 +103,7 @@ if [ ! -f /www/server/mdserver-web/bin/activate ];then
         echo "python3 < 3.10"
         cd /www/server/mdserver-web && python3 -m venv .
         echo "cd /www/server/mdserver-web && pip3 install -r /www/server/mdserver-web/requirements.txt -i $PIPSRC"
-        while IFS= read -r pkg || [ -n "$pkg" ]; do
-            [ -z "$pkg" ] && continue
-            pip3 install "$pkg" -i $PIPSRC || true
-        done < /www/server/mdserver-web/requirements.txt 
+        install_reqs /www/server/mdserver-web/requirements.txt
     fi
     cd /www/server/mdserver-web && . ./bin/activate
 else
@@ -109,10 +121,7 @@ fi
 
 echo "cd /www/server/mdserver-web && pip3 install -r /www/server/mdserver-web/requirements.txt -i $PIPSRC"
 # -i $PIPSRC
-while IFS= read -r pkg || [ -n "$pkg" ]; do
-    [ -z "$pkg" ] && continue
-    pip3 install "$pkg" -i $PIPSRC || true
-done < /www/server/mdserver-web/requirements.txt 
+install_reqs /www/server/mdserver-web/requirements.txt
 
 
 # Different versions use different python lib
@@ -122,10 +131,7 @@ NEW_P_VER=${P_VER_D}.${P_VER_M}
 
 if [ -f /www/server/mdserver-web/version/r${NEW_P_VER}.txt ];then
     echo "cd /www/server/mdserver-web && pip3 install -r /www/server/mdserver-web/version/r${NEW_P_VER}.txt"
-    while IFS= read -r pkg || [ -n "$pkg" ]; do
-        [ -z "$pkg" ] && continue
-        pip3 install "$pkg" -i $PIPSRC || true
-    done < /www/server/mdserver-web/version/r${NEW_P_VER}.txt
+    install_reqs /www/server/mdserver-web/version/r${NEW_P_VER}.txt
 fi
 
 echo "lib ok!"

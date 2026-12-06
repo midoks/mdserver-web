@@ -7,6 +7,7 @@ import time
 import re
 import requests
 import json
+import shlex
 
 web_dir = os.getcwd() + "/web"
 if os.path.exists(web_dir):
@@ -527,7 +528,7 @@ def runHookPy(domain,path):
     hook_file = getConf()
     cmd = 'cd '+mw.getPanelDir()
     cmd += ' && python3 '+hook_file + ' ' + domain + ' ' + path
-    cmd += ' >> '+ run_log
+    cmd += ' >> '+ shlex.quote(run_log)
     print(cmd)
     return mw.execShell(cmd)
 
@@ -575,22 +576,30 @@ def runHookDstDomain(row):
     cmd += export_val
 
     # acme.sh --register-account -m my@example.com
-    cmd_register = 'acme.sh --register-account -m '+ email + '\n'
+    # 所有来自数据库/请求的参数必须 quote，避免拼接进 shell 造成命令注入
+    if not re.fullmatch(r'[A-Za-z0-9_.@+\-]+', email):
+        hookWriteLog('邮箱格式不合法，终止申请')
+        return
+    if not re.fullmatch(r'(\*\.)?[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+', domain):
+        hookWriteLog('域名格式不合法，终止申请')
+        return
+    cmd_register = 'acme.sh --register-account -m '+ shlex.quote(email) + '\n'
     cmd += cmd_register
 
     
     # acme.sh --issue -d "example.com" -d "*.example.com" --dns dns_cf
-    cmd_apply = 'acme.sh --issue --dns '+str(cmd_data['type'])+' -d '+domain+' -d "*.'+domain+'"'
+    dns_type = shlex.quote(str(cmd_data['type']))
+    cmd_apply = 'acme.sh --issue --dns '+dns_type+' -d '+shlex.quote(domain)+' -d '+shlex.quote('*.'+domain)
     if row['effective_date'] != '':
         effective_date = int(row['effective_date'])
         now_int = int(time.time())
         day = (now_int - effective_date)/86400
         if int(day) > 7:
-            cmd_apply = 'acme.sh --issue --dns '+str(cmd_data['type'])+' -d '+domain+' -d "*.'+domain+'" --force'
+            cmd_apply = 'acme.sh --issue --dns '+dns_type+' -d '+shlex.quote(domain)+' -d '+shlex.quote('*.'+domain)+' --force'
     cmd += cmd_apply
 
     run_log = runLog()
-    cmd += ' >> '+ run_log
+    cmd += ' >> '+ shlex.quote(run_log)
     print(cmd)
     os.system(cmd)
     hookWriteLog('结束申请【'+domain+'】SSL证书')

@@ -29,12 +29,14 @@ MW_RETRY=${MW_RETRY:-5}                       # 单个地址重试次数
 MW_RETRY_DELAY=${MW_RETRY_DELAY:-3}           # 每次重试间隔秒
 MW_CONNECT_TIMEOUT=${MW_CONNECT_TIMEOUT:-30}  # 连接超时
 MW_MAX_TIME=${MW_MAX_TIME:-3600}              # 单次下载最长 1 小时（适配 GB 级包）
+MW_TOTAL_TIMEOUT=${MW_TOTAL_TIMEOUT:-900}     # 单个地址总体 deadline，防止多源重试无限挂起
 MW_MIN_KB=${MW_MIN_KB:-1024}                  # 默认最小体积 1MB
 
 # GitHub 代理链（直连失败后依次尝试）
+# 所有前缀必须同时包含协议与 /https://，拼接时保留 github.com/ 部分
 MW_GH_PROXIES=(
     "https://ghfast.top/https://"
-    "https://gh-proxy.com/"
+    "https://gh-proxy.com/https://"
     "https://ghproxy.net/https://"
     "https://github.do/https://"
     "https://gh.llkk.cc/https://"
@@ -114,36 +116,73 @@ mw_valid_file() {
 }
 
 # ---------------------------------------------------------------
-# mw_fetch_once <url> <out> <min_kb> <type>
-# 对单个 URL 做带重试的下载；每次下载后立即校验，失败即删除重来。
+# mw_verify_sha256 <file> <expected>
+# 期望值来自官方发布的 .sha256/.md5 文件时做严格比对。
+# expected 为空表示官方未提供校验和，直接返回 0。
+# ---------------------------------------------------------------
+mw_verify_sha256() {
+    local file="$1" expected="$2" actual
+    [ -f "$file" ] || return 1
+    [ -n "$expected" ] || return 0
+    actual=$(sha256sum "$file" 2>/dev/null | awk '{print $1}')
+    [ -n "$actual" ] || actual=$(shasum -a 256 "$file" 2>/dev/null | awk '{print $1}')
+    expected=$(printf '%s' "$expected" | tr 'A-Z' 'a-z' | tr -d ' \n')
+    if [ "$actual" != "$expected" ]; then
+        mw_log "校验失败：SHA256 不匹配（期望 $expected，实际 $actual）"
+        return 1
+    fi
+    return 0
+}
+
+# ---------------------------------------------------------------
+# mw_fetch_once <url> <out> <min_kb> <type> [expected_sha256]
+# 对单个 URL 做带重试的下载；支持断点续传，失败即删除残包重下。
 # ---------------------------------------------------------------
 mw_fetch_once() {
-    local url="$1" out="$2" min_kb="${3:-$MW_MIN_KB}" type="${4:-any}"
-    local tmp="${out}.part.$$"
-    local i
+    local url="$1" out="$2" min_kb="${3:-$MW_MIN_KB}" type="${4:-any}" sha="${5:-}"
+    local tmp="${out}.part" i remain mt rc
 
-    # 支持断点续传：若上次留下 .part 且通过校验，直接采用
-    if mw_verify_file "$tmp" "$min_kb" "$type" >/dev/null 2>&1; then
+    # 复用上次留下的完整分片（固定文件名，跨进程可用）
+    if mw_verify_file "$tmp" "$min_kb" "$type" >/dev/null 2>&1 && \
+       mw_verify_sha256 "$tmp" "$sha" >/dev/null 2>&1; then
         mv -f "$tmp" "$out"
         mw_log "复用上次下载的完整分片 -> $out"
         return 0
     fi
-    rm -f "$tmp"
 
+    local deadline=$((SECONDS + MW_TOTAL_TIMEOUT))
     for i in $(seq 1 "$MW_RETRY"); do
+        [ "$SECONDS" -ge "$deadline" ] && { mw_log "总体超时（${MW_TOTAL_TIMEOUT}s）-> $url"; return 1; }
+        remain=$((deadline - SECONDS))
+        mt=$MW_MAX_TIME
+        [ "$remain" -lt "$mt" ] && mt=$remain
+
         mw_log "下载 [$i/$MW_RETRY] $url"
-        curl -fL --retry 2 --retry-delay "$MW_RETRY_DELAY" \
-             --connect-timeout "$MW_CONNECT_TIMEOUT" \
-             --max-time "$MW_MAX_TIME" \
-             -o "$tmp" "$url" 2>/dev/null
-        local rc=$?
-        if [ "$rc" -eq 0 ] && mw_verify_file "$tmp" "$min_kb" "$type"; then
+        # 分片存在且非空时启用断点续传，否则从头下载
+        if [ -s "$tmp" ]; then
+            curl -fL -C - --retry 2 --retry-delay "$MW_RETRY_DELAY" \
+                 --connect-timeout "$MW_CONNECT_TIMEOUT" --max-time "$mt" \
+                 -o "$tmp" "$url" 2>/dev/null
+        else
+            rm -f "$tmp"
+            curl -fL --retry 2 --retry-delay "$MW_RETRY_DELAY" \
+                 --connect-timeout "$MW_CONNECT_TIMEOUT" --max-time "$mt" \
+                 -o "$tmp" "$url" 2>/dev/null
+        fi
+        rc=$?
+        if [ "$rc" -eq 0 ] && mw_verify_file "$tmp" "$min_kb" "$type" && \
+           mw_verify_sha256 "$tmp" "$sha"; then
             mv -f "$tmp" "$out"
             mw_log "下载成功并校验通过：$(du -h "$out" 2>/dev/null | cut -f1) -> $out"
             return 0
         fi
-        mw_log "第 $i 次失败（curl=$rc），删除残缺文件后重试"
-        rm -f "$tmp"
+        # 校验失败说明内容已损坏，必须删除残包；仅网络失败时保留分片供续传
+        if [ "$rc" -eq 0 ]; then
+            mw_log "第 $i 次校验失败，删除损坏文件后重试"
+            rm -f "$tmp"
+        else
+            mw_log "第 $i 次网络失败（curl=$rc），保留分片用于断点续传"
+        fi
         [ "$i" -lt "$MW_RETRY" ] && sleep "$MW_RETRY_DELAY"
     done
     rm -f "$tmp"
@@ -174,7 +213,7 @@ mw_download() {
 
     for u in "$url" "${backups[@]}"; do
         [ -z "$u" ] && continue
-        if mw_fetch_once "$u" "$out" "$min_kb" "$type"; then
+        if mw_fetch_once "$u" "$out" "$min_kb" "$type" "${MW_EXPECT_SHA256:-}"; then
             return 0
         fi
         mw_log "该地址全部重试失败，尝试下一个源"
@@ -200,16 +239,17 @@ mw_download_github() {
     fi
 
     # 1) GitHub 直连（优先）
-    if mw_fetch_once "$url" "$out" "$min_kb" "$type"; then
+    if mw_fetch_once "$url" "$out" "$min_kb" "$type" "${MW_EXPECT_SHA256:-}"; then
         return 0
     fi
 
     # 2) GitHub 代理链
+    # 保留 github.com/ 部分，代理前缀自带 /https://
     if [[ "$url" == *"github.com/"* ]]; then
-        prefix="${url#https://github.com/}"
+        prefix="${url#https://}"
         for p in "${MW_GH_PROXIES[@]}"; do
             mw_log "直连失败，尝试代理：${p}"
-            if mw_fetch_once "${p}${prefix}" "$out" "$min_kb" "$type"; then
+            if mw_fetch_once "${p}${prefix}" "$out" "$min_kb" "$type" "${MW_EXPECT_SHA256:-}"; then
                 return 0
             fi
         done
@@ -219,7 +259,7 @@ mw_download_github() {
     for p in "${mirrors[@]}"; do
         [ -z "$p" ] && continue
         mw_log "代理失败，尝试国内镜像：$p"
-        if mw_fetch_once "$p" "$out" "$min_kb" "$type"; then
+        if mw_fetch_once "$p" "$out" "$min_kb" "$type" "${MW_EXPECT_SHA256:-}"; then
             return 0
         fi
     done

@@ -28,7 +28,8 @@ fi
 # panel 没有启动后,更新也不启动
 PANEL_IS_RUN=no
 if [ -f /www/server/mdserver-web/logs/panel.pid ];then
-    PANEL_IS_RUN=yes
+    old_pid=$(cat /www/server/mdserver-web/logs/panel.pid 2>/dev/null)
+    [ -n "$old_pid" ] && kill -0 "$old_pid" 2>/dev/null && PANEL_IS_RUN=yes
 fi
 
 _os=`uname`
@@ -50,9 +51,14 @@ HTTP_PREFIX="https://"
 # 源码仓库所有者：默认上游 midoks；用自己的 fork 时设为 MW_REPO_OWNER=你的用户名
 MW_REPO_OWNER=${MW_REPO_OWNER:-midoks}
 LOCAL_ADDR=common
-cn=$(curl -fsSL -m 10 -s http://ipinfo.io/json | grep "\"country\": \"CN\"")
-if [ ! -z "$cn" ] || [ "$?" = "0" ] ;then
-    LOCAL_ADDR=cn
+cn=$(curl -fsSL -m 10 http://ipinfo.io/json 2>/dev/null | grep '"country": "CN"')
+[ -n "$cn" ] && LOCAL_ADDR=cn
+
+# 只有上游仓库才降级到 Gitee 镜像；自定义 fork 绝不静默装成上游代码
+if [ "$MW_REPO_OWNER" = "midoks" ];then
+    MW_GITEE_MIRROR="https://gitee.com/midoks/mdserver-web/repository/archive/master.tar.gz"
+else
+    MW_GITEE_MIRROR=""
 fi
 
 if [ "$LOCAL_ADDR" != "common" ];then
@@ -161,9 +167,10 @@ MW_DL_RETRY=5
 MW_DL_DELAY=3
 MW_DL_CONN=30
 MW_DL_MAX=3600
+MW_DL_TOTAL=${MW_DL_TOTAL:-900}
 MW_GH_PROXY_LIST=(
     "https://ghfast.top/https://"
-    "https://gh-proxy.com/"
+    "https://gh-proxy.com/https://"
     "https://ghproxy.net/https://"
 )
 
@@ -190,22 +197,35 @@ mw_dl_verify(){
 }
 
 mw_dl_fetch(){
-    local url="$1" out="$2" min="$3" type="$4" tmp="$2.part" i
-    rm -f "$tmp"
+    local url="$1" out="$2" min="$3" type="$4" tmp="$2.part" i rc remain mt
+    local deadline=$((SECONDS + MW_DL_TOTAL))
     for i in $(seq 1 $MW_DL_RETRY); do
+        [ "$SECONDS" -ge "$deadline" ] && { echo "  总体超时(${MW_DL_TOTAL}s): $url"; return 1; }
+        remain=$((deadline - SECONDS)); mt=$MW_DL_MAX
+        [ "$remain" -lt "$mt" ] && mt=$remain
         echo "  下载 [$i/$MW_DL_RETRY] $url"
-        curl -fL --retry 2 --retry-delay 2 --connect-timeout $MW_DL_CONN \
-            --max-time $MW_DL_MAX -o "$tmp" "$url" 2>/dev/null
-        local rc=$?
+        if [ -s "$tmp" ]; then
+            curl -fL -C - --retry 2 --retry-delay 2 --connect-timeout $MW_DL_CONN \
+                --max-time $mt -o "$tmp" "$url" 2>/dev/null
+        else
+            rm -f "$tmp"
+            curl -fL --retry 2 --retry-delay 2 --connect-timeout $MW_DL_CONN \
+                --max-time $mt -o "$tmp" "$url" 2>/dev/null
+        fi
+        rc=$?
         if [ "$rc" -eq 0 ] && mw_dl_verify "$tmp" "$min" "$type" >/dev/null 2>&1; then
             mv -f "$tmp" "$out"
             echo "  下载成功并通过校验: $(du -h "$out" | cut -f1)"
             return 0
         fi
-        echo "  第 $i 次失败(curl=$rc)，删除残缺文件后重试"
-        rm -f "$tmp"
+        if [ "$rc" -eq 0 ]; then
+            echo "  第 $i 次校验失败，删除损坏文件后重试"; rm -f "$tmp"
+        else
+            echo "  第 $i 次网络失败(curl=$rc)，保留分片用于断点续传"
+        fi
         [ "$i" -lt "$MW_DL_RETRY" ] && sleep $MW_DL_DELAY
     done
+    rm -f "$tmp"
     return 1
 }
 
@@ -219,7 +239,7 @@ mw_dl_github(){
     rm -f "$out"
     echo "=== 优先 GitHub 直连 ==="
     mw_dl_fetch "$url" "$out" "$min" "$type" && return 0
-    local tail="${url#https://github.com/}" p
+    local tail="${url#https://}" p
     for p in "${MW_GH_PROXY_LIST[@]}"; do
         echo "=== 直连失败，尝试代理: $p ==="
         mw_dl_fetch "${p}${tail}" "$out" "$min" "$type" && return 0
@@ -289,20 +309,31 @@ echo "update mdserver-web code start"
 
 # 更新前备份现有代码（排除虚拟环境与缓存），便于找回手工修复过的文件
 BACKUP_DIR=/www/backup/mdserver-web-$(date +%Y%m%d-%H%M%S)
-mkdir -p "$BACKUP_DIR"
+mkdir -p "$BACKUP_DIR" || { echo "创建备份目录失败，终止更新"; exit 1; }
 echo "备份现有代码到: ${BACKUP_DIR}/code-backup.tar.gz"
 tar -czf "${BACKUP_DIR}/code-backup.tar.gz" -C /www/server/mdserver-web \
     --exclude='./bin' --exclude='./lib' --exclude='./lib64' --exclude='./.git' \
-    --exclude='__pycache__' --exclude='*.pyc' . 2>/dev/null || echo "警告：备份失败，继续更新"
+    --exclude='__pycache__' --exclude='*.pyc' . 2>/dev/null || {
+    echo "备份失败，终止更新（未改动任何代码）"; exit 1; }
+
+# 失败回滚：恢复更新前的完整代码快照
+restore_code(){
+    echo "执行回滚 -> ${BACKUP_DIR}/code-backup.tar.gz"
+    rm -rf /www/server/mdserver-web
+    mkdir -p /www/server/mdserver-web
+    tar -xzf "${BACKUP_DIR}/code-backup.tar.gz" -C /www/server/mdserver-web || {
+        echo "回滚失败，请手工从 ${BACKUP_DIR} 恢复"; exit 1; }
+}
 
 rm -rf /tmp/mdserver-web-master
 mw_dl_github "https://github.com/${MW_REPO_OWNER}/mdserver-web/archive/refs/heads/master.tar.gz" \
-    /tmp/master.tar.gz 2048 gz \
-    "https://gitee.com/midoks/mdserver-web/repository/archive/master.tar.gz" || {
+    /tmp/master.tar.gz 2048 gz "$MW_GITEE_MIRROR" || {
     echo "更新包下载失败，已保留原有代码，更新终止"; exit 1; }
 cd /tmp && tar -zxvf /tmp/master.tar.gz || { echo "更新包解压失败，更新终止"; exit 1; }
 [ -d /tmp/mdserver-web-master ] || { echo "解压后目录不存在，更新终止"; exit 1; }
-$CP_CMD -rf /tmp/mdserver-web-master/* /www/server/mdserver-web
+# 使用 /. 复制，确保 .env、.github 等隐藏文件一并更新
+$CP_CMD -rf /tmp/mdserver-web-master/. /www/server/mdserver-web/ || {
+    restore_code; echo "代码覆盖失败，已回滚，更新终止"; exit 1; }
 rm -rf /tmp/master.tar.gz
 rm -rf /tmp/mdserver-web-master
 
@@ -311,7 +342,8 @@ echo "update mdserver-web code end"
 
 #pip uninstall public
 echo "use system version: ${OSNAME}"
-cd /www/server/mdserver-web && bash scripts/update/${OSNAME}.sh
+cd /www/server/mdserver-web && bash scripts/update/${OSNAME}.sh || {
+    restore_code; echo "依赖更新失败，已回滚代码，更新终止"; exit 1; }
 
 
 bash /etc/rc.d/init.d/mw restart
@@ -334,4 +366,10 @@ endTime=`date +%s`
 ((outTime=($endTime-$startTime)/60))
 echo -e "Time consumed:\033[32m $outTime \033[0mMinute!"
 
-} 1> >(tee $LOG_FILE) 2>&1
+} 2>&1 | tee "$LOG_FILE"
+UPDATE_RC=${PIPESTATUS[0]}
+if [ "$UPDATE_RC" -ne 0 ]; then
+    echo -e "\n更新失败（退出码 ${UPDATE_RC}），请查看日志: ${LOG_FILE}"
+    exit "$UPDATE_RC"
+fi
+echo -e "\n更新完成。"

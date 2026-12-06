@@ -95,17 +95,26 @@ def panel_quick_login():
     url = (info.get('url') or '').strip().rstrip('/')
     key = (info.get('password') or '').strip()
 
-    if not re.match(r'^https?://', url):
+    from urllib.parse import urlparse
+    import ipaddress
+    parsed = urlparse(url)
+    if parsed.scheme not in ('http', 'https') or not parsed.hostname:
         return mw.returnData(False, '面板地址格式不正确!')
+    # 阻断环回地址与云主机元数据服务，防止 SSRF
+    try:
+        ip = ipaddress.ip_address(parsed.hostname)
+        if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved:
+            return mw.returnData(False, '不允许连接该地址!')
+    except ValueError:
+        if parsed.hostname.lower() in ('localhost', 'metadata.google.internal'):
+            return mw.returnData(False, '不允许连接该地址!')
     if key == '':
         return mw.returnData(False, '登录密钥不能为空!')
 
     try:
         import requests
-        import urllib3
-        urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
         r = requests.post(url + '/quick_login/ticket',
-                          data={'key': key}, timeout=5, verify=False)
+                          data={'key': key}, timeout=5, verify=True)
         ret = r.json()
     except Exception as e:
         return mw.returnData(False, '连接目标面板失败: ' + str(e))

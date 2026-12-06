@@ -355,8 +355,8 @@ class Firewall(object):
             return mw.returnData(False, '防火墙启动时,才能添加规则!')
 
         rep = r"^\d{1,5}(:\d{1,5})?$"
-        if not re.search(rep, port):
-            return mw.returnData(False, '端口范围不正确!')
+        if not re.fullmatch(rep, str(port)) or protocol not in ('tcp', 'udp', 'tcp/udp'):
+            return mw.returnData(False, '端口范围或协议不正确!')
 
         if thisdb.getFirewallCountByPort(port) > 0:
             return mw.returnData(False, '您要放行的端口已存在，无需重复放行!')
@@ -389,6 +389,11 @@ class Firewall(object):
     def delAcceptPort(self, firewall_id, port,
         protocol='tcp'
     ):
+        # 严格校验，阻断命令注入：原逻辑仅对纯数字调用 int()，含 -/: 时直接拼 shell
+        port = str(port)
+        if not re.fullmatch(r'\d{1,5}([:\-]\d{1,5})?', port) or \
+           protocol not in ('tcp', 'udp', 'tcp/udp'):
+            return mw.returnData(False, '端口或协议不合法!')
         panel_port = mw.getPanelPort()
 
         if port.find(':') > 0:

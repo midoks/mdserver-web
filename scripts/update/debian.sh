@@ -6,7 +6,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt autoremove -y
 apt install -y locate
 if [ ! -d /usr/share/locale ];then
-    mkdir -d /usr/share/locale
+    mkdir -p /usr/share/locale
 fi
 locale-gen en_US.UTF-8
 locale-gen zh_CN.UTF-8
@@ -20,19 +20,11 @@ export LANG=en_US.UTF-8
 
 
 if grep -Eq "Ubuntu" /etc/*-release; then
-    sudo ln -sf /bin/bash /bin/sh
-    #sudo dpkg-reconfigure dash
+    ln -sf /bin/bash /bin/sh
 fi
 
-VERSION_ID=`cat /etc/*-release | grep VERSION_ID | awk -F = '{print $2}' | awk -F "\"" '{print $2}'`
-if [ "$VERSION_ID" == "9" ];then
-    sed "s/flask==2.0.3/flask==1.1.1/g" -i /www/server/mdserver-web/requirements.txt
-    sed "s/cryptography==3.3.2/cryptography==2.5/g" -i /www/server/mdserver-web/requirements.txt
-    sed "s/configparser==5.2.0/configparser==4.0.2/g" -i /www/server/mdserver-web/requirements.txt
-    sed "s/flask-socketio==5.2.0/flask-socketio==4.2.0/g" -i /www/server/mdserver-web/requirements.txt
-    sed "s/python-engineio==4.3.2/python-engineio==3.9.0/g" -i /www/server/mdserver-web/requirements.txt
-    # pip3 install -r /www/server/mdserver-web/requirements.txt
-fi
+# 已移除 Debian 9 的运行时降级 sed 逻辑：
+# requirements.txt 现全部使用 >= 最新稳定版，旧 sed 目标串不存在，且降级违反版本约束。
 
 cd /www/server/mdserver-web/scripts && bash lib.sh
 chmod 755 /www/server/mdserver-web/data

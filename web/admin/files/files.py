@@ -198,10 +198,19 @@ def set_batch_data():
 @panel_login_required
 def upload_file():
     path = request.args.get('path', '')
+    # 目录必须在面板允许的业务范围内，阻断 ../ 穿越与系统目录写入
+    path = file.safe_resolve(path)
+    if path is None:
+        return mw.returnData(False, '非法的上传目录!')
     if not os.path.exists(path):
-        os.makedirs(path)
+        os.makedirs(path, 0o755)
     f = request.files['zunfile']
-    filename = os.path.join(path, f.filename)
+    name = secure_filename(f.filename or '')
+    if not name:
+        return mw.returnData(False, '非法的文件名!')
+    filename = os.path.join(path, name)
+    if file.safe_resolve(filename) != os.path.realpath(filename):
+        return mw.returnData(False, '非法的文件名!')
 
     s_path = path
     if os.path.exists(filename):
@@ -287,25 +296,43 @@ def delete_dir():
 @blueprint.route('/download', endpoint='download', methods=['GET'])
 @panel_login_required
 def download():
-    filename = request.args.get('filename', '')
-    if not os.path.exists(filename):
+    filename = file.safe_resolve(request.args.get('filename', ''))
+    if filename is None or not os.path.isfile(filename):
         return ''
     is_attachment = True
     if filename.endswith(".svg"):
         is_attachment = False
 
-    response = make_response(send_from_directory(os.path.dirname(filename), os.path.basename(filename), as_attachment=is_attachment))
+    response = make_response(send_file(filename, as_attachment=is_attachment))
     return response
 
 # 远程下载
 @blueprint.route('/download_file', endpoint='download_file', methods=['POST'])
 @panel_login_required
 def download_file():
-    url = request.form.get('url', '')
-    path = request.form.get('path', '')
-    filename = request.form.get('filename', '')
-    
-    execstr = url + '|mw|' + path + '/' + filename
+    from urllib.parse import urlparse
+    import ipaddress
+    url = request.form.get('url', '').strip()
+    parsed = urlparse(url)
+    if parsed.scheme not in ('http', 'https') or not parsed.hostname:
+        return mw.returnData(False, '非法的下载地址!')
+    # 阻断 SSRF：禁止环回/链路本地/私网/保留地址
+    try:
+        ip = ipaddress.ip_address(parsed.hostname)
+        if ip.is_loopback or ip.is_link_local or ip.is_private or ip.is_reserved or ip.is_multicast:
+            return mw.returnData(False, '非法的下载地址!')
+    except ValueError:
+        if parsed.hostname.lower() in ('localhost', 'metadata.google.internal'):
+            return mw.returnData(False, '非法的下载地址!')
+
+    path = file.safe_resolve(request.form.get('path', ''))
+    if path is None:
+        return mw.returnData(False, '非法的保存目录!')
+    filename = secure_filename(request.form.get('filename', ''))
+    if not filename:
+        return mw.returnData(False, '非法的文件名!')
+
+    execstr = url + '|mw|' + os.path.join(path, filename)
     execstr = execstr.strip()
 
     title = '下载文件[' + filename + ']'

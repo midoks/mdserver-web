@@ -54,7 +54,7 @@ Install_openresty()
 
 	# wget -O openresty-1.21.4.1.tar.gz https://openresty.org/download/openresty-1.21.4.1.tar.gz
 	if [ ! -f ${openrestyDir}/openresty-${VERSION}.tar.gz ];then
-		wget --no-check-certificate -O ${openrestyDir}/openresty-${VERSION}.tar.gz https://openresty.org/download/openresty-${VERSION}.tar.gz -T 60
+		wget -O ${openrestyDir}/openresty-${VERSION}.tar.gz https://openresty.org/download/openresty-${VERSION}.tar.gz -T 60
 	fi
 
 	DOWNLOAD_SIZE=`wc -c ${openrestyDir}/openresty-${VERSION}.tar.gz | awk '{print $1}'`
@@ -65,7 +65,7 @@ Install_openresty()
 
 	# Last Download Method
 	if [ ! -f ${openrestyDir}/openresty-${VERSION}.tar.gz ];then
-		wget --no-check-certificate -O ${openrestyDir}/openresty-${VERSION}.tar.gz http://dl.midoks.icu/soft/openresty/openresty-${VERSION}.tar.gz -T 60
+		wget -O ${openrestyDir}/openresty-${VERSION}.tar.gz https://github.com/openresty/openresty/archive/refs/tags/v${VERSION}.tar.gz -T 60
 	fi
 
 	cd ${openrestyDir} && tar -zxvf openresty-${VERSION}.tar.gz
@@ -78,7 +78,7 @@ Install_openresty()
 	if [ "$sysName" = "Darwin" ];then
 
 		if [ ! -f ${openrestyDir}/pcre-${pcreVersion}.tar.gz ];then
-			wget --no-check-certificate -O ${openrestyDir}/pcre-${pcreVersion}.tar.gz https://netix.dl.sourceforge.net/project/pcre/pcre/${pcreVersion}/pcre-${pcreVersion}.tar.gz
+			wget -O ${openrestyDir}/pcre-${pcreVersion}.tar.gz https://netix.dl.sourceforge.net/project/pcre/pcre/${pcreVersion}/pcre-${pcreVersion}.tar.gz
 		fi
 
 		if [ ! -d ${openrestyDir}/pcre-${pcreVersion} ];then
@@ -88,7 +88,7 @@ Install_openresty()
 
 
 		if [ ! -f ${openrestyDir}/openssl-${opensslVersion}.tar.gz ];then
-			wget --no-check-certificate -O ${openrestyDir}/openssl-${opensslVersion}.tar.gz https://www.openssl.org/source/openssl-${opensslVersion}.tar.gz
+			wget -O ${openrestyDir}/openssl-${opensslVersion}.tar.gz https://www.openssl.org/source/openssl-${opensslVersion}.tar.gz
 		fi
 
 		if [ ! -d ${openrestyDir}/openssl-${opensslVersion} ];then
@@ -104,7 +104,7 @@ Install_openresty()
 		# OPTIONS="${OPTIONS} --with-openssl=${OPENSSL_LIB_DEPEND_DIR}"
 	else
 		if [ ! -f ${openrestyDir}/openssl-${opensslVersion}.tar.gz ];then
-			wget --no-check-certificate -O ${openrestyDir}/openssl-${opensslVersion}.tar.gz https://www.openssl.org/source/openssl-${opensslVersion}.tar.gz
+			wget -O ${openrestyDir}/openssl-${opensslVersion}.tar.gz https://www.openssl.org/source/openssl-${opensslVersion}.tar.gz
 		fi
 
 		if [ ! -d ${openrestyDir}/openssl-${opensslVersion} ];then
@@ -118,7 +118,7 @@ Install_openresty()
 		OPTIONS="${OPTIONS} --with-http_v3_module"
 
 		# if [ ! -f ${openrestyDir}/libressl-${libresslVersion}.tar.gz ];then
-		# 	wget --no-check-certificate -O ${openrestyDir}/libressl-${libresslVersion}.tar.gz https://ftp.openbsd.org/pub/OpenBSD/LibreSSL/libressl-${libresslVersion}.tar.gz
+		# 	wget -O ${openrestyDir}/libressl-${libresslVersion}.tar.gz https://ftp.openbsd.org/pub/OpenBSD/LibreSSL/libressl-${libresslVersion}.tar.gz
 		# fi
 
 		# if [ ! -d ${openrestyDir}/libressl-${libresslVersion} ];then
@@ -132,7 +132,7 @@ Install_openresty()
 	# rtmp推流功能
 	nginx_rtmp_ver=1.2.2
 	if [ ! -f ${openrestyDir}/nginx-rtmp-module.tar.gz ];then
-		wget --no-check-certificate -O ${openrestyDir}/nginx-rtmp-module.tar.gz https://github.com/arut/nginx-rtmp-module/archive/refs/tags/v${nginx_rtmp_ver}.tar.gz
+		wget -O ${openrestyDir}/nginx-rtmp-module.tar.gz https://github.com/arut/nginx-rtmp-module/archive/refs/tags/v${nginx_rtmp_ver}.tar.gz
 	fi
 
 	if [ ! -d ${openrestyDir}/nginx-rtmp-module.tar.gz ];then

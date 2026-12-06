@@ -59,7 +59,7 @@ VERSION_ID=`cat /etc/*-release | grep VERSION_ID | awk -F = '{print $2}' | awk -
 
 
 SERIES="26.10"
-VERSION=$(mw_ver_mysql "$SERIES" 2>/dev/null || echo "26.10.0.1")
+VERSION=$(mw_ver_mysql "$SERIES" 2>/dev/null) || { echo "MySQL 官方版本探测失败，终止安装"; exit 1; }
 # https://dev.mysql.com/get/Downloads/MySQL-9.4/mysql-${VERSION}.tar.gz
 # https://cdn.mysql.com/archives/mysql-9.4/mysql-9.4.0.tar.gz
 Install_mysql()

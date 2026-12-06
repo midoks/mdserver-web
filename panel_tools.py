@@ -18,6 +18,7 @@ import os
 import json
 import time
 import re
+import shutil
 import subprocess
 
 web_dir = os.getcwd() + "/web"
@@ -333,7 +334,7 @@ def mwcli(mw_input=0):
 
 def open_ssh_port():
     
-    find_ssh_port_cmd = "cat /etc/ssh/sshd_config | grep '^Port \\d*' | tail -1"
+    find_ssh_port_cmd = "cat /etc/ssh/sshd_config | grep -E '^Port [0-9]+' | tail -1"
     cmd_data = mw.execShell(find_ssh_port_cmd)
     ssh_port = cmd_data[0].replace("Port ", '').strip()
     if ssh_port == '':
@@ -351,7 +352,8 @@ def set_panel_pwd(password, ncli=False):
         mw.echoInfo("username: " + info['name'])
         mw.echoInfo("password: " + password)
     else:
-        print(username)
+        mw.echoInfo("username: " + info['name'])
+        mw.echoInfo("password: " + password)
 
 
 def show_panel_pwd():
@@ -447,9 +449,9 @@ def main():
         clinum = 0
         try:
             if len(sys.argv) > 2:
-                clinum = int(sys.argv[2]) if sys.argv[2][:6] else sys.argv[2]
-        except:
-            clinum = sys.argv[2]
+                clinum = int(sys.argv[2]) if sys.argv[2].isdigit() else sys.argv[2]
+        except (ValueError, IndexError):
+            clinum = sys.argv[2] if len(sys.argv) > 2 else 0
         mwcli(clinum)
     else:
         print('ERROR: Parameter error')

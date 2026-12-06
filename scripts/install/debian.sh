@@ -78,13 +78,14 @@ apt install -y bc
 apt install -y python3-pip 
 apt install -y python3-dev 
 apt install -y python3-venv
-apt install -y libncurses5
-apt install -y libncurses5-dev
+# Debian 12+ 已完成 t64 迁移，libncurses5* 已被移除，统一用 libncurses-dev
+apt install -y libncurses-dev || apt install -y libncurses5-dev
 apt install -y bzip2
 apt install -y p7zip-full
 
-apt install -y libnuma1 
-apt install -y libaio1 
+apt install -y libnuma1
+# Debian 13 中 libaio1 已重命名为 libaio1t64
+apt install -y libaio1t64 2>/dev/null || apt install -y libaio1
 apt install -y libaio-dev
 apt install -y libmecab2
 apt install -y libmm-dev
@@ -95,12 +96,13 @@ apt install -y apache2-utils
 apt install -y numactl
 apt install -y xxd
 apt install -y sshpass
-apt install -y libbrotli
+apt install -y libbrotli-dev
 
 P_VER=`python3 -V | awk '{print $2}'`
 if version_ge "$P_VER" "3.11.0" ;then
-    echo -e "\e[1;31mapt install python3.12-venv\e[0m"
-    apt install -y python3.12-venv
+    # 跟随系统默认 Python 版本安装 venv；不写死 3.12
+    PY_MINOR=`echo "$P_VER" | awk -F. '{print $2}'`
+    apt install -y "python3.${PY_MINOR}-venv" 2>/dev/null || apt install -y python3-venv
 fi
 
 
@@ -189,14 +191,8 @@ apt install -y libpng-dev
 
 localedef -i en_US -f UTF-8 en_US.UTF-8
 
-if [ "$VERSION_ID" == "9" ];then
-	sed "s/flask==2.0.3/flask==1.1.1/g" -i /www/server/mdserver-web/requirements.txt
-	sed "s/cryptography==3.3.2/cryptography==2.5/g" -i /www/server/mdserver-web/requirements.txt
-	sed "s/configparser==5.2.0/configparser==4.0.2/g" -i /www/server/mdserver-web/requirements.txt
-	sed "s/flask-socketio==5.2.0/flask-socketio==4.2.0/g" -i /www/server/mdserver-web/requirements.txt
-	sed "s/python-engineio==4.3.2/python-engineio==3.9.0/g" -i /www/server/mdserver-web/requirements.txt
-	# pip3 install -r /www/server/mdserver-web/requirements.txt
-fi
+# 已移除 Debian 9 的运行时降级 sed 逻辑：目标字符串在 requirements.txt
+# 中均已不存在，且降级到旧版本违反"依赖必须最新稳定版"的约束。
 
 apt install -y git
 apt install -y build-essential
@@ -212,13 +208,11 @@ apt install -y automake make
 
 apt install -y webp scons
 apt install -y libwebp-dev
-apt install -y lzma lzma-dev
+apt install -y xz-utils liblzma-dev
 apt install -y libunwind-dev
 
 apt install -y libpcre2
-apt install -y libpcre2-dev 
-apt install -y libpcre3
-apt install -y libpcre3-dev 
+apt install -y libpcre2-dev
 apt install -y openssl
 apt install -y libssl-dev
 apt install -y libargon2-dev

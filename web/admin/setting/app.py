@@ -59,8 +59,13 @@ def get_app_list():
 @blueprint.route('/add_app', endpoint='add_app', methods=['POST'])
 @panel_login_required
 def add_app():
+    import secrets
     app_id = request.form.get('app_id', '').strip()
-    app_secret = request.form.get('app_secret', '1').strip()
+    app_secret = request.form.get('app_secret', '').strip()
+    if not app_secret:
+        app_secret = secrets.token_hex(32)
+    if len(app_secret) < 16:
+        return mw.returnData(False, 'API密钥长度不能小于16位!')
     limit_addr = request.form.get('limit_addr', '').strip()
     if limit_addr == '':
         return mw.returnData(False, 'IP限制不能为空!')
