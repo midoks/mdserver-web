@@ -3,8 +3,8 @@ PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin:/usr/local/sbin:~/bin:/opt/hom
 export PATH
 export DEBIAN_FRONTEND=noninteractive
 
-apt autoremove -y
-apt install -y locate
+apt-get autoremove -y
+apt-get install -y locate
 if [ ! -d /usr/share/locale ];then
     mkdir -p /usr/share/locale
 fi

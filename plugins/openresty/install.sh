@@ -12,7 +12,7 @@ export PATH
 # curl -I -H "Accept-Encoding: zstd" http://localhost
 # curl --http3 -v https://www.xxx.com
 
-# apt install ncat -y
+# apt-get install ncat -y
 # nc -u -v www.xx.com 443
 
 # /www/server/openresty/bin/openresty -v

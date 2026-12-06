@@ -47,9 +47,9 @@ fi
 # to Apt
 if [ "$APT_INSTALL" = "1" ];then
 	if [ "$actionType" = 'install' ];then
-		apt install -y php${version}-${LIBNAME}
+		apt-get install -y php${version}-${LIBNAME}
 	elif [ "$actionType" = 'uninstall' ];then
-		apt remove -y php${version}-${LIBNAME}
+		apt-get remove -y php${version}-${LIBNAME}
 	fi
 	exit 0
 fi

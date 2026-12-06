@@ -2,7 +2,7 @@
 PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin:/usr/local/sbin:~/bin
 export PATH
 
-# apt -y install apache2-utils
+# apt-get -y install apache2-utils
 # yum -y install httpd-tools
 
 # ab -c 3000 -n 10000000 http://www.zzzvps.com/

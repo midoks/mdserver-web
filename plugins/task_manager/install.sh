@@ -23,7 +23,7 @@ Install_App()
 	mkdir -p $serverPath/task_manager
 
 	if [ -f /usr/bin/apt ]; then
-		apt install libpcap-dev -y
+		apt-get install libpcap-dev -y
 	fi
 
 	if [ -f /usr/bin/yum ]; then

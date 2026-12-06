@@ -75,7 +75,7 @@ install_base() {
     if [[ x"${release}" = x"centos" ]]; then
         yum install wget curl tar jq -y
     else
-        apt install wget curl tar jq -y
+        apt-get install wget curl tar jq -y
     fi
 }
 

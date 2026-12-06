@@ -28,7 +28,7 @@ Install_LVS(){
 	# 检测平台命令
 	which apt
 	if [ "$?" = "0" ];then
-		apt install -y ipvsadm
+		apt-get install -y ipvsadm
 	fi
 
 	which yum
@@ -60,7 +60,7 @@ Uninstall_LVS()
 	# 检测平台命令
 	which apt
 	if [ "$?" = "0" ];then
-		apt remove -y ipvsadm
+		apt-get remove -y ipvsadm
 	fi
 
 	which yum

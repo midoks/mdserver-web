@@ -30,19 +30,19 @@ elif grep -Eqi "Amazon Linux" /etc/issue || grep -Eq "Amazon Linux" /etc/*-relea
     yum install -y wget curl zip unzip tar crontabs
 elif grep -Eqi "Debian" /etc/issue || grep -Eq "Debian" /etc/os-release; then
     OSNAME='debian'
-    apt update -y
-    apt install -y wget curl zip unzip tar cron
+    apt-get update -y
+    apt-get install -y wget curl zip unzip tar cron
 elif grep -Eqi "Ubuntu" /etc/issue || grep -Eq "Ubuntu" /etc/os-release; then
     OSNAME='ubuntu'
-    apt update -y
-    apt install -y wget curl zip unzip tar cron
+    apt-get update -y
+    apt-get install -y wget curl zip unzip tar cron
 else
     OSNAME='unknow'
 fi
 
 
 # https://moonbingbing.gitbooks.io/openresty-best-practices/content/flame_graph/install.html
-# apt install elfutils
+# apt-get install elfutils
 # sudo apt-get install -y systemtap gcc
 # sudo apt-get install linux-headers-generic gcc libcap-dev
 # apt-get install -y libdw-dev
@@ -70,11 +70,11 @@ name=$2
 # /opt/openresty-systemtap-toolkit/ngx-active-reqs -p 496435
 # /opt/openresty-systemtap-toolkit/sample-bt -p 496435 -t 5 -k > a.bt
 # kernel-debuginfo-common kernel-debuginfo
-# apt install -y kernel-debuginfo-common kernel-debuginfo
-# apt install -y kernel-*
+# apt-get install -y kernel-debuginfo-common kernel-debuginfo
+# apt-get install -y kernel-*
 
 if [ "$OSNAME" = "debian" ];then
-    apt install  -y systemtap
+    apt-get install  -y systemtap
     apt-get install -y build-essential 
     apt-get install -y linux-headers-$(uname -r)
 elif [ "$OSNAME" = "centos" ];then

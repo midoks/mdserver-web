@@ -97,7 +97,7 @@ Install_app()
 	elif [ "$sysName" = "macos" ]; then
 	    echo "macos"
 	else
-		apt install -y golang golang-src
+		apt-get install -y golang golang-src
 	fi
 
 	if [ "$sysName" = "darwin" ]; then

@@ -27,7 +27,7 @@ if [ ! -f $OP_BL ];then
 fi
 
 if [ "$actionType" = 'install' ];then
-	apt install -y php${version}-${LIBNAME}
+	apt-get install -y php${version}-${LIBNAME}
 
 	echo "ls ${ext_dir} | grep "${LIBNAME}.ini"| cut -d \  -f 1"
 	find_opcache=`ls ${ext_dir} | grep "${LIBNAME}.ini"| cut -d \  -f 1`

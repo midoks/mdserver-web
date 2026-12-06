@@ -33,18 +33,18 @@ Install_App()
 	# dpkg --configure -a
 
 	cd $serverPath/source/zabbix && dpkg -i ${ZABBIX_NAME}
-	apt update -y 
+	apt-get update -y 
 
-	apt install -y zabbix-server-mysql
-	apt install -y zabbix-frontend-php zabbix-sql-scripts
-	apt install -y zabbix-agent
+	apt-get install -y zabbix-server-mysql
+	apt-get install -y zabbix-frontend-php zabbix-sql-scripts
+	apt-get install -y zabbix-agent
 }
 
 Uninstall_App()
 {
-	apt remove -y zabbix-server-mysql
-	apt remove -y zabbix-frontend-php zabbix-sql-scripts
-	apt remove -y zabbix-agent
+	apt-get remove -y zabbix-server-mysql
+	apt-get remove -y zabbix-frontend-php zabbix-sql-scripts
+	apt-get remove -y zabbix-agent
 	rm -rf /etc/zabbix
 	
 	# dpkg --configure -a

@@ -275,7 +275,7 @@ def submitRedisConf():
 def installPreInspection():
     slapd_path = '/etc/ldap/slapd.d'
     if not os.path.exists(slapd_path):
-        return "需要手动执行:apt install -y slapd ldap-utils"
+        return "需要手动执行:apt-get install -y slapd ldap-utils"
     return 'ok'
 
 

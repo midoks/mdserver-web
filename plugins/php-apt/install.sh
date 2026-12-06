@@ -47,15 +47,15 @@ fi
 if [ "$OSNAME" = "ubuntu" ];then
 	find_source=`ls /etc/apt/sources.list.d | grep ondrej-ubuntu-php`
 	if [ "$find_source" = "" ];then
-		echo "y" | LC_ALL=C.UTF-8 add-apt-repository ppa:ondrej/php && apt update -y
+		echo "y" | LC_ALL=C.UTF-8 add-apt-repository ppa:ondrej/php && apt-get update -y
 	fi
 fi
-# apt install $(grep-aptavail -S PHP-defaults -s Package -n)
+# apt-get install $(grep-aptavail -S PHP-defaults -s Package -n)
 
 
 if [ ! -f /etc/apt/sources.list.d/php.list ] && [ "$OSNAME" = "debian" ];then
 	# install php source
-	apt install -y apt-transport-https lsb-release ca-certificates curl
+	apt-get install -y apt-transport-https lsb-release ca-certificates curl
 	cn=$(curl -fsSL -m 10 http://ipinfo.io/json | grep "\"country\": \"CN\"")
 	if [ ! -z "$cn" ];then
 		curl -o /usr/share/keyrings/deb.sury.org-php.gpg https://mirror.sjtu.edu.cn/sury/php/apt.gpg
@@ -64,7 +64,7 @@ if [ ! -f /etc/apt/sources.list.d/php.list ] && [ "$OSNAME" = "debian" ];then
 	 	curl -o /usr/share/keyrings/deb.sury.org-php.gpg https://packages.sury.org/php/apt.gpg
 		sh -c 'echo "deb [signed-by=/usr/share/keyrings/deb.sury.org-php.gpg] https://packages.sury.org/php/ $(lsb_release -sc) main" > /etc/apt/sources.list.d/php.list'
 	fi
-	apt update -y
+	apt-get update -y
 fi 
 
 
@@ -96,7 +96,7 @@ fi
 cd ${curPath} && sh -x $curPath/versions/$2/install.sh $1
 
 if [ "${action}" = "install" ] && [ -d ${serverPath}/php-apt/${type} ];then
-	apt update -y
+	apt-get update -y
 	
 	#初始化 
 	cd ${rootPath} && python3 ${rootPath}/plugins/php-apt/index.py start ${type}

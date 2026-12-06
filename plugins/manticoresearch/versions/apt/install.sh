@@ -29,9 +29,9 @@ Install_App()
 	wget --no-check-certificate -O $MC_DIR/manticore-repo.noarch.deb https://repo.manticoresearch.com/manticore-repo.noarch.deb
 	dpkg -i $MC_DIR/manticore-repo.noarch.deb
 
-	apt -y install manticore
-	apt -y install manticore-extra
-	apt -y upgrade manticore
+	apt-get -y install manticore
+	apt-get -y install manticore-extra
+	apt-get -y upgrade manticore
 
 	echo "${VERSION}" > $serverPath/manticoresearch/version.pl
 
@@ -48,9 +48,9 @@ Uninstall_App()
 	cd ${rootPath} && python3 plugins/manticoresearch/index.py stop ${VERSION}
 	cd ${rootPath} && python3 plugins/manticoresearch/index.py initd_uninstall ${VERSION}
 
-	apt -y remove manticore
-	apt -y remove manticore-extra
-	apt -y autoremove
+	apt-get -y remove manticore
+	apt-get -y remove manticore-extra
+	apt-get -y autoremove
 
 	if [ -d $serverPath/manticoresearch ];then
 		rm -rf $serverPath/manticoresearch

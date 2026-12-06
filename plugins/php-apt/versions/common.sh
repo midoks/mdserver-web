@@ -14,7 +14,7 @@ extName=$3
 
 which bc
 if [ "$?" != "0" ];then
-	apt install -y bc
+	apt-get install -y bc
 fi
 
 
@@ -27,7 +27,7 @@ fi
 FILE=${curPath}/${version}/${extName}.sh
 FILE_COMMON=${curPath}/common/${extName}.sh
 
-# apt install -y php81-php-yar
+# apt-get install -y php81-php-yar
 if [ "$action" = 'install' ];then
 	
 	if [ -f $FILE ];then
@@ -35,23 +35,23 @@ if [ "$action" = 'install' ];then
 	elif [ -f $FILE_COMMON ];then
 		bash ${FILE_COMMON} install ${version}
 	else
-		apt install -y php${version}-${extName}
+		apt-get install -y php${version}-${extName}
 	fi
 fi
 
-# apt remove -y php81-php-yar
+# apt-get remove -y php81-php-yar
 if [ "$action" = 'uninstall' ];then
 	if [ -f $FILE ];then
 		bash ${curPath}/${version}/${extName}.sh uninstall $version
 	elif [ -f $FILE_COMMON ];then
 		bash ${FILE_COMMON} uninstall ${version}
 	else
-		apt remove -y php${version}-${extName}
+		apt-get remove -y php${version}-${extName}
 	fi
 fi
 
-echo "apt install -y php${version}-${extName}"
-echo "apt remove -y php${version}-${extName}"
+echo "apt-get install -y php${version}-${extName}"
+echo "apt-get remove -y php${version}-${extName}"
 
 php_status=`systemctl status php${version}-fpm | grep inactive`
 echo "status:$php_status"

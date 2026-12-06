@@ -23,7 +23,7 @@ VERSION=$2
 Install_App()
 {
 	echo '正在安装脚本文件...'
-	apt install -y slapd ldap-utils
+	apt-get install -y slapd ldap-utils
 
 	mkdir -p $serverPath/ldap
 	echo "${VERSION}" > $serverPath/ldap/version.pl

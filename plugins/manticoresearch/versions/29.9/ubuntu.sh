@@ -85,7 +85,7 @@ Install_App()
 		'*') Install_none;;
 	esac
 
-	cd $MC_DIR && apt -y install ./*.deb
+	cd $MC_DIR && apt-get -y install ./*.deb
 	cd $MC_DIR && rm -rf ./*.deb
 }
 

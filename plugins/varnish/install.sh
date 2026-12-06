@@ -25,7 +25,7 @@ Install_varnish()
 	elif [ "${OSNAME}" = "centos" ] || [ "${OSNAME}" = "fedora" ] || [ "${OSNAME}" = "alma" ] || [ "${OSNAME}" = "rocky" ]; then
 		yum install varnish -y
 	elif [ "${OSNAME}" = "debian" ] || [ "${OSNAME}" = "ubuntu" ]; then
-		apt install varnish -y
+		apt-get install varnish -y
 	elif [[ "$OSNAME" = "arch" ]]; then
 		echo y | pacman -Sy varnish
 	elif [ "${OSNAME}" = "opensuse" ];then
@@ -53,7 +53,7 @@ Uninstall_varnish()
 	elif [ "${OSNAME}" = "centos" ] || [ "${OSNAME}" = "fedora" ] || [ "${OSNAME}" = "alma" ] || [ "${OSNAME}" = "rocky" ]; then
 		yum remove varnish -y
 	elif [ "${OSNAME}" = "debian" ] || [ "${OSNAME}" = "ubuntu" ]; then
-		apt remove varnish -y
+		apt-get remove varnish -y
 	elif [[ "$OSNAME" = "arch" ]]; then
 		echo y | pacman -Rv varnish
 	elif [ "${OSNAME}" = "opensuse" ];then

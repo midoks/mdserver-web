@@ -22,14 +22,14 @@ version=7.2
 PHP_VER=72
 
 
-# apt -y install php7.2 php7.2-fpm php7.2-dev
+# apt-get -y install php7.2 php7.2-fpm php7.2-dev
 Install_php()
 {
 #------------------------ install start ------------------------------------#
 if [ "$action" == "upgrade" ];then
-	apt -y upgrade php${version} php${version}-fpm php${version}-dev
+	apt-get -y upgrade php${version} php${version}-fpm php${version}-dev
 else
-	apt -y install php${version} php${version}-fpm php${version}-dev
+	apt-get -y install php${version} php${version}-fpm php${version}-dev
 fi
 
 if [ "$?" = "0" ];then
@@ -41,11 +41,11 @@ fi
 }
 
 # systemctl status php7.2-fpm
-# apt -y remove php7.2 php7.2-fpm php7.2-dev
+# apt-get -y remove php7.2 php7.2-fpm php7.2-dev
 Uninstall_php()
 {
 #------------------------ uninstall start ------------------------------------#
-apt -y remove php${version} php${version}-*
+apt-get -y remove php${version} php${version}-*
 rm -rf $serverPath/php-apt/${PHP_VER}
 echo "卸载php-${version}..."
 #------------------------ uninstall start ------------------------------------#

@@ -21,14 +21,14 @@ VERSION_ID=`cat /etc/*-release | grep VERSION_ID | awk -F = '{print $2}' | awk -
 version=5.6
 PHP_VER=56
 
-# apt -y install php5.6 php5.6-fpm php5.6-dev
+# apt-get -y install php5.6 php5.6-fpm php5.6-dev
 Install_php()
 {
 #------------------------ install start ------------------------------------#
 if [ "$action" == "upgrade" ];then
-	apt -y upgrade php${version} php${version}-fpm php${version}-dev
+	apt-get -y upgrade php${version} php${version}-fpm php${version}-dev
 else
-	apt -y install php${version} php${version}-fpm php${version}-dev
+	apt-get -y install php${version} php${version}-fpm php${version}-dev
 fi
 
 if [ "$?" = "0" ];then
@@ -40,11 +40,11 @@ fi
 }
 
 
-# apt -y remove php5.6 php5.6-*
+# apt-get -y remove php5.6 php5.6-*
 Uninstall_php()
 {
 #------------------------ uninstall start ------------------------------------#
-apt -y remove php${version} php${version}-*
+apt-get -y remove php${version} php${version}-*
 rm -rf $serverPath/php-apt/${PHP_VER}
 echo "卸载php-${version}..."
 #------------------------ uninstall start ------------------------------------#

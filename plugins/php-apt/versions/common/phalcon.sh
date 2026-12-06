@@ -23,7 +23,7 @@ LIBV=0
 # 	exit 0
 # fi
 
-CMD='apt '
+CMD='apt-get '
 if [ "$actionType" = 'install' ];then
 	CMD="$CMD install -y php${version}-"
 elif [ "$actionType" = 'uninstall' ];then

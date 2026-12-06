@@ -62,7 +62,7 @@ Uninstall_App()
 	groupdel ollama
 
 	if command -v apt &> /dev/null; then
-		apt remove -y ollama
+		apt-get remove -y ollama
 	fi
 
 	rm -rf $serverPath/ollama

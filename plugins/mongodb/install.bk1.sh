@@ -61,20 +61,20 @@ elif [ "$SYS_VERSION_ID" = "20.04" ];then
 fi
 
 # wget -qO - https://www.mongodb.org/static/pgp/server-4.4.asc | sudo apt-key add -
-# apt install -y gnupg
+# apt-get install -y gnupg
 # touch /etc/apt/sources.list.d/mongodb-org-4.4.list
 # echo "deb [ arch=amd64,arm64 ] https://repo.mongodb.org/apt/ubuntu focal/mongodb-org/4.4 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-4.4.list
 
 
 wget -qO - https://www.mongodb.org/static/pgp/server-${VERSION}.asc | sudo apt-key add -
-apt install -y gnupg
+apt-get install -y gnupg
 touch /etc/apt/sources.list.d/mongodb-org-${VERSION}.list
 lsb_release -dc
 
 echo "deb [ arch=amd64,arm64 ] https://repo.mongodb.org/apt/ubuntu ${SOURCE_NAME}/mongodb-org/${VERSION} multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-${VERSION}.list
 
-apt update -y
-apt install -y mongodb-org
+apt-get update -y
+apt-get install -y mongodb-org
 ##################### Ubuntu  end #####################
 }
 
@@ -88,8 +88,8 @@ fi
 
 
 
-apt purge -y mongodb-org*
-apt autoremove -y
+apt-get purge -y mongodb-org*
+apt-get autoremove -y
 rm -r /var/log/mongodb
 rm -r /var/lib/mongodb
 }
@@ -110,13 +110,13 @@ if [ -f /usr/lib/systemd/system/mongod.service ];then
 fi
 
 wget -qO - https://www.mongodb.org/static/pgp/server-${VERSION}.asc | sudo apt-key add -
-apt install -y gnupg
+apt-get install -y gnupg
 wget -qO - https://www.mongodb.org/static/pgp/server-${VERSION}.asc | sudo apt-key add -
 
 echo "deb http://repo.mongodb.org/apt/debian buster/mongodb-org/${VERSION} main" | sudo tee /etc/apt/sources.list.d/mongodb-org-${VERSION}.list
 
-apt update -y
-apt install -y mongodb-org
+apt-get update -y
+apt-get install -y mongodb-org
 
 
 echo "mongodb-org hold" | sudo dpkg --set-selections
@@ -133,8 +133,8 @@ echo "mongodb-org-tools hold" | sudo dpkg --set-selections
 Uninstall_Linux_Debian()
 {
 systemctl stop mongod
-apt purge -y mongodb-org*
-apt autoremove -y
+apt-get purge -y mongodb-org*
+apt-get autoremove -y
 rm -r /var/log/mongodb
 rm -r /var/lib/mongodb
 }

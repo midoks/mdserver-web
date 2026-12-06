@@ -37,8 +37,8 @@ Install_rsyncd()
 	
 
 	if [ "$OSNAME" = "debian" ] || [ "$OSNAME" = "ubuntu" ];then
-		apt install -y rsync
-		apt install -y lsyncd
+		apt-get install -y rsync
+		apt-get install -y lsyncd
 	elif [[ "$OSNAME" = "arch" ]]; then
 		echo y | pacman -Sy rsync
 		echo y | pacman -Sy lsyncd

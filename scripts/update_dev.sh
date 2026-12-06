@@ -195,10 +195,10 @@ elif grep -Eqi "Amazon Linux" /etc/issue || grep -Eqi "Amazon Linux" /etc/*-rele
 	yum install -y wget zip unzip
 elif grep -Eqi "Debian" /etc/issue || grep -Eqi "Debian" /etc/*-release; then
 	OSNAME='debian'
-	apt install -y wget zip unzip
+	apt-get install -y wget zip unzip
 elif grep -Eqi "Ubuntu" /etc/issue || grep -Eqi "Ubuntu" /etc/*-release; then
 	OSNAME='ubuntu'
-	apt install -y wget zip unzip
+	apt-get install -y wget zip unzip
 elif grep -Eqi "Raspbian" /etc/issue || grep -Eqi "Raspbian" /etc/*-release; then
 	OSNAME='raspbian'
 elif grep -Eqi "Alpine" /etc/issue || grep -Eqi "Alpine" /etc/*-release; then

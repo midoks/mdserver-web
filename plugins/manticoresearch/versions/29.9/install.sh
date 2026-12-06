@@ -34,10 +34,10 @@ Install_App()
 		exit 1
 	fi
 
-	# apt -y update
-	apt -y install manticore
-	# apt -y install manticore-extra
-	# apt -y upgrade manticore
+	# apt-get -y update
+	apt-get -y install manticore
+	# apt-get -y install manticore-extra
+	# apt-get -y upgrade manticore
 
 	searchd_bin=`which searchd`
 	if [ "$searchd_bin" == "" ];then
@@ -63,9 +63,9 @@ Uninstall_App()
 	cd ${rootPath} && python3 plugins/manticoresearch/index.py stop ${VERSION}
 	cd ${rootPath} && python3 plugins/manticoresearch/index.py initd_uninstall ${VERSION}
 
-	apt -y remove manticore
-	apt -y remove manticore-extra
-	apt -y autoremove
+	apt-get -y remove manticore
+	apt-get -y remove manticore-extra
+	apt-get -y autoremove
 
 	if [ -d $serverPath/manticoresearch ];then
 		rm -rf $serverPath/manticoresearch

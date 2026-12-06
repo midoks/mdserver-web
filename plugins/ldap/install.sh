@@ -22,7 +22,7 @@ VERSION=$2
 Install_App()
 {
 	echo '正在安装脚本文件...'
-	apt install -y slapd ldap-utils
+	apt-get install -y slapd ldap-utils
 
 	mkdir -p $serverPath/ldap
 	echo "${VERSION}" > $serverPath/ldap/version.pl
@@ -31,7 +31,7 @@ Install_App()
 
 Uninstall_App()
 {	
-	apt remove -y slapd ldap-utils
+	apt-get remove -y slapd ldap-utils
 	rm -rf $serverPath/ldap/version.pl
 	rm -rf $serverPath/ldap
 	echo "卸载ldap成功"

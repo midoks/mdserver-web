@@ -13,9 +13,9 @@ SYS_ARCH=`arch`
 # export GO111MODULE=on
 
 
-apt -y install build-essential git make libelf-dev strace tar bpfcc-tools libbpf-dev
+apt-get -y install build-essential git make libelf-dev strace tar bpfcc-tools libbpf-dev
 
 # clang -v
-apt -y install clang llvm
+apt-get -y install clang llvm
 
-apt -y install golang
+apt-get -y install golang

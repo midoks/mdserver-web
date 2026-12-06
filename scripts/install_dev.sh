@@ -194,12 +194,12 @@ elif grep -Eqi "Amazon Linux" /etc/issue || grep -Eqi "Amazon Linux" /etc/*-rele
 	yum install -y wget zip unzip tar
 elif grep -Eqi "Ubuntu" /etc/issue || grep -Eqi "Ubuntu" /etc/*-release; then
 	OSNAME='ubuntu'
-	apt install -y wget zip unzip tar
+	apt-get install -y wget zip unzip tar
 elif grep -Eqi "Debian" /etc/issue || grep -Eqi "Debian" /etc/*-release; then
 	OSNAME='debian'
-	apt update -y
-	apt install -y devscripts
-	apt install -y wget zip unzip tar
+	apt-get update -y
+	apt-get install -y devscripts
+	apt-get install -y wget zip unzip tar
 elif grep -Eqi "Alpine" /etc/issue || grep -Eqi "Alpine" /etc/*-release; then
 	OSNAME='alpine'
 	apk update

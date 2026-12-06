@@ -46,12 +46,12 @@ elif grep -Eqi "AlmaLinux" /etc/issue || grep -Eq "AlmaLinux" /etc/*-release; th
 	yum install -y wget zip unzip
 elif grep -Eqi "Debian" /etc/issue || grep -Eq "Debian" /etc/*-release; then
 	OSNAME='debian'
-	apt update -y
-	apt install -y devscripts
-	apt install -y wget zip unzip
+	apt-get update -y
+	apt-get install -y devscripts
+	apt-get install -y wget zip unzip
 elif grep -Eqi "Ubuntu" /etc/issue || grep -Eq "Ubuntu" /etc/*-release; then
 	OSNAME='ubuntu'
-	apt install -y wget zip unzip
+	apt-get install -y wget zip unzip
 else
 	OSNAME='unknow'
 fi
@@ -139,11 +139,11 @@ Install_mysql()
 	fi
 
 	if [ "$OSNAME" = "ubuntu" ];then
-		apt install -y libudev-dev
-		apt install -y libtirpc-dev
-		apt install -y libssl-dev
-		apt install -y libgssglue-dev
-		apt install -y software-properties-common
+		apt-get install -y libudev-dev
+		apt-get install -y libtirpc-dev
+		apt-get install -y libssl-dev
+		apt-get install -y libgssglue-dev
+		apt-get install -y software-properties-common
 		add-apt-repository -y ppa:ubuntu-toolchain-r/test
 
 		LIBTIRPC_VER=`pkg-config libtirpc --modversion`
@@ -154,7 +154,7 @@ Install_mysql()
 		fi
 
 		export PKG_CONFIG_PATH=/usr/lib/pkgconfig
-		apt install -y gcc-11 g++-11
+		apt-get install -y gcc-11 g++-11
 		WHERE_DIR_GCC=/usr/bin/gcc-11
 		WHERE_DIR_GPP=/usr/bin/g++-11
 		

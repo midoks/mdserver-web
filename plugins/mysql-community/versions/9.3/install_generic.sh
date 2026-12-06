@@ -56,7 +56,7 @@ COMMUNITY_UNINSTALL()
 {
 ###
 rm -rf $myDir/mysql-${SUFFIX_NAME}
-# apt remove -y mysql-server
+# apt-get remove -y mysql-server
 ###
 }
 

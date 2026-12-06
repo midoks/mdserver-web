@@ -12,7 +12,7 @@ try:
     import pcap
 except ImportError:
     if os.path.exists('/usr/bin/apt'):
-        os.system("apt install libpcap-dev -y")
+        os.system("apt-get install libpcap-dev -y")
     elif os.path.exists('/usr/bin/dnf'):
         red_file = '/etc/redhat-release'
         if os.path.exists(red_file):

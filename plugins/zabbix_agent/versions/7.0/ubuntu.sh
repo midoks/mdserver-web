@@ -29,14 +29,14 @@ Install_App()
 	# dpkg --configure -a
 
 	cd $serverPath/source/zabbix && dpkg -i ${ZABBIX_NAME}
-	apt update -y 
+	apt-get update -y 
 
-	apt install -y zabbix-agent
+	apt-get install -y zabbix-agent
 }
 
 Uninstall_App()
 {
-	apt remove -y zabbix-agent
+	apt-get remove -y zabbix-agent
 	rm -rf /etc/zabbix
 	
 	# dpkg --configure -a

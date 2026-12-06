@@ -10,7 +10,7 @@ export PATH
 # curl -I -H "Accept-Encoding: zstd" http://localhost
 # curl --http3 -v https://www.xxx.com
 
-# apt install ncat -y
+# apt-get install ncat -y
 # nc -u -v www.xx.com 443
 
 # cd /Users/midoks/Desktop/mwdev/server/mdserver-web/plugins/apache && python3 plugins/apache/index.py start

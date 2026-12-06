@@ -19,7 +19,7 @@ Install_App()
 	mkdir -p $serverPath/source
 
 	which yum && yum install -y fail2ban
-	which apt && apt install -y fail2ban
+	which apt && apt-get install -y fail2ban
 
 	mkdir -p $serverPath/fail2ban
 	echo "${VERSION}" > $serverPath/fail2ban/version.pl
@@ -31,8 +31,8 @@ Install_App()
 
 Uninstall_App()
 {
-	which apt && apt remove -y fail2ban
-	which apt && apt purge -y fail2ban
+	which apt && apt-get remove -y fail2ban
+	which apt && apt-get purge -y fail2ban
 
 	which yum && yum remove -y fail2ban
 	which yum && yum purge -y fail2ban

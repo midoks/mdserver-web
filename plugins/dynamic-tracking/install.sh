@@ -51,8 +51,8 @@ Install_App()
 	fi
 	# FlameGraph end
 
-	# apt install linux-tools-$(uname -r) linux-tools-generic -y
-	# apt install linux-tools-$(uname -r) linux-tools-generic -y --fix-missing
+	# apt-get install linux-tools-$(uname -r) linux-tools-generic -y
+	# apt-get install linux-tools-$(uname -r) linux-tools-generic -y --fix-missing
 
 	
 

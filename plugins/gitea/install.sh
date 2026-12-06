@@ -32,7 +32,7 @@ getBit(){
 
 Install_Rsync(){
 	if [ "$OSNAME" = "debian" ] || [ "$OSNAME" = "ubuntu" ];then
-		apt install -y rsync
+		apt-get install -y rsync
 	elif [[ "$OSNAME" = "arch" ]]; then
 		echo y | pacman -Sy rsync
 	elif [[ "$OSNAME" = "macos" ]]; then
