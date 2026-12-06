@@ -13,6 +13,7 @@ import sys
 import re
 import json
 import importlib.util
+import inspect
 import threading
 import subprocess
 import multiprocessing
@@ -1016,7 +1017,21 @@ class plugin(object):
             target = getattr(mod, func, None)
             if not callable(target):
                 return (False, '回调方法不存在!')
-            data = target(kwargs)
+
+            # 兼容历史行为：旧 eval 在 args 为空时是 func()（零参数），
+            # 新实现按签名决定传参方式，避免对零参数回调传入 {} 导致 TypeError。
+            try:
+                sig = inspect.signature(target)
+                positional = [p for p in sig.parameters.values()
+                              if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
+                has_varargs = any(p.kind == p.VAR_POSITIONAL for p in sig.parameters.values())
+                if not positional and not has_varargs:
+                    data = target()
+                else:
+                    data = target(kwargs)
+            except (ValueError, TypeError):
+                # 无法解析签名（如内建函数/C 扩展）时按原方式传参
+                data = target(kwargs)
             return (True, data)
         except Exception:
             return (False, mw.getTracebackInfo())
