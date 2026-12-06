@@ -25,7 +25,7 @@ CSRF_HISTORY_SIZE = 3
 EXEMPT_PREFIXES = (
     '/static/', '/favicon.ico', '/code', '/login',
     '/quick_login/ticket', '/quick_login/entry',
-    '/download', '/hook', '/down',
+    '/download', '/hook', '/down', '/files/upload_file',
 )
 
 # 自动豁免的方法

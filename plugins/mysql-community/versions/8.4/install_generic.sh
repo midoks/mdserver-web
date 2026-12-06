@@ -16,7 +16,7 @@ sysName=`uname`
 myDir=${serverPath}/source/mysql-community
 
 OS_ARCH=`arch`
-MYSQL_VER=8.4.11
+MYSQL_VER=8.4.13
 SUFFIX_NAME=${MYSQL_VER}-linux-glibc2.28-${OS_ARCH}
 
 # cd /www/server/mdserver-web/plugins/mysql-community && bash install.sh install 8.4
@@ -30,7 +30,7 @@ mkdir -p $serverPath/mysql-community
 # Linux - Generic
 # https://cdn.mysql.com/archives/mysql-8.4/mysql-8.4.2-linux-glibc2.28-x86_64.tar.xz
 if [ ! -f ${myDir}/mysql-${SUFFIX_NAME}.tar.xz ];then
-	wget --no-check-certificate -O ${myDir}/mysql-${SUFFIX_NAME}.tar.xz https://cdn.mysql.com/archives/mysql-8.4/mysql-${SUFFIX_NAME}.tar.xz
+	wget -c --no-check-certificate --timeout=60 --tries=5 -O ${myDir}/mysql-${SUFFIX_NAME}.tar.xz https://cdn.mysql.com/archives/mysql-8.4/mysql-${SUFFIX_NAME}.tar.xz
 fi
 
 if [ -d ${myDir} ];then

@@ -13,7 +13,7 @@ sysName=`uname`
 
 mariadbDir=${serverPath}/source/mariadb
 
-MY_VER=12.3.3
+MY_VER=12.3.4
 
 Install_app()
 {
@@ -56,12 +56,12 @@ Install_app()
 	# ----- cpu end ------
 
 	# if [ ! -f ${mariadbDir}/mariadb-${MY_VER}.tar.gz ];then
-	# 	wget --no-check-certificate -O ${mariadbDir}/mariadb-${MY_VER}.tar.gz --tries=3 https://mirrors.aliyun.com/mariadb/mariadb-${MY_VER}/source/mariadb-${MY_VER}.tar.gz
+	# 	wget -c --no-check-certificate --timeout=60 --tries=5 -O ${mariadbDir}/mariadb-${MY_VER}.tar.gz https://mirrors.aliyun.com/mariadb/mariadb-${MY_VER}/source/mariadb-${MY_VER}.tar.gz
 	# fi
 
 	# https://archive.mariadb.org/mariadb-12.3.3/source/mariadb-12.3.3.tar.gz
 	if [ ! -f ${mariadbDir}/mariadb-${MY_VER}.tar.gz ];then
-		wget --no-check-certificate -O ${mariadbDir}/mariadb-${MY_VER}.tar.gz --tries=3 https://archive.mariadb.org/mariadb-${MY_VER}/source/mariadb-${MY_VER}.tar.gz
+		wget -c --no-check-certificate --timeout=60 --tries=5 -O ${mariadbDir}/mariadb-${MY_VER}.tar.gz https://mirrors.aliyun.com/mariadb/mariadb-${MY_VER}/source/mariadb-${MY_VER}.tar.gz
 	fi
 
 	if [ ! -d ${mariadbDir}/mariadb-${MY_VER} ];then
@@ -103,8 +103,7 @@ Install_app()
 		-DWITH_PARTITION_STORAGE_ENGINE=1 \
 		-DEXTRA_CHARSETS=all \
 		-DDEFAULT_CHARSET=utf8mb4 \
-		-DDEFAULT_COLLATION=utf8mb4_general_ci
-		# -DCMAKE_C_COMPILER=${WHERE_DIR_GCC} \
+		-DDEFAULT_COLLATION=utf8mb4_general_ci \
 		-DCMAKE_CXX_COMPILER=${WHERE_DIR_GPP}
 		make -j${cpuCore} && make install && make clean
 

@@ -39,7 +39,7 @@ MyAjax.prototype.handle = function(d, f) {
 	try {
 		switch(j.type) {
 			case "POST":
-				i.open("POST", j.url, j.async), h();
+				i.open("POST", j.url, j.async), h(),i.setRequestHeader("X-CSRF-Token",(document.cookie.match(/(?:^|;\s*)csrf_token=([^;]+)/)||[])[1]||"");
 				break;
 			default:
 				i.open("GET", j.url + g[1], j.async), j.cache === !0 || i.setRequestHeader("If-Modified-Since", "0")

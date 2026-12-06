@@ -51,12 +51,12 @@ Install_app()
 	# ----- cpu end ------
 
 	# if [ ! -f ${mariadbDir}/mariadb-${MY_VER}.tar.gz ];then
-	# 	wget --no-check-certificate -O ${mariadbDir}/mariadb-${MY_VER}.tar.gz --tries=3 https://mirrors.aliyun.com/mariadb/mariadb-${MY_VER}/source/mariadb-${MY_VER}.tar.gz
+	# 	wget -c --no-check-certificate --timeout=60 --tries=5 -O ${mariadbDir}/mariadb-${MY_VER}.tar.gz https://mirrors.aliyun.com/mariadb/mariadb-${MY_VER}/source/mariadb-${MY_VER}.tar.gz
 	# fi
 
 	# https://downloads.mariadb.org/interstitial/mariadb-10.9.1/source/mariadb-10.9.1.tar.gz
 	if [ ! -f ${mariadbDir}/mariadb-${MY_VER}.tar.gz ];then
-		wget --no-check-certificate -O ${mariadbDir}/mariadb-${MY_VER}.tar.gz --tries=3 https://archive.mariadb.org/mariadb-${MY_VER}/source/mariadb-${MY_VER}.tar.gz
+		wget -c --no-check-certificate --timeout=60 --tries=5 -O ${mariadbDir}/mariadb-${MY_VER}.tar.gz https://archive.mariadb.org/mariadb-${MY_VER}/source/mariadb-${MY_VER}.tar.gz
 	fi
 
 	if [ ! -d ${mariadbDir}/mariadb-${MY_VER} ];then

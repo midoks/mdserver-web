@@ -37,7 +37,7 @@ mkdir -p $serverPath/mysql-community
 
 # Linux - Generic
 if [ ! -f ${myDir}/mysql-${SUFFIX_NAME}.tar.gz ];then
-	wget --no-check-certificate -O ${myDir}/mysql-${SUFFIX_NAME}.tar.gz https://cdn.mysql.com/archives/mysql-5.7/mysql-${SUFFIX_NAME}.tar.gz
+	wget -c --no-check-certificate --timeout=60 --tries=5 -O ${myDir}/mysql-${SUFFIX_NAME}.tar.gz https://cdn.mysql.com/archives/mysql-5.7/mysql-${SUFFIX_NAME}.tar.gz
 fi
 
 if [ -d ${myDir} ];then

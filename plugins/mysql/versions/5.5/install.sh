@@ -128,7 +128,7 @@ Install_mysql()
 	# ----- cpu end ------
 
 	if [ ! -f ${mysqlDir}/mysql-${VERSION}.tar.gz ];then
-		wget --no-check-certificate -O ${mysqlDir}/mysql-${VERSION}.tar.gz --tries=3 https://dev.mysql.com/get/Downloads/MySQL-5.5/mysql-${VERSION}.tar.gz
+		wget -c --no-check-certificate --timeout=60 --tries=5 -O ${mysqlDir}/mysql-${VERSION}.tar.gz --tries=3 https://dev.mysql.com/get/Downloads/MySQL-5.5/mysql-${VERSION}.tar.gz
 	fi
 
 	if [ ! -d ${mysqlDir}/mysql-${VERSION} ];then
@@ -148,7 +148,7 @@ Install_mysql()
 	# https://blog.whsir.com/post-7748.html
 	# arm架构编译MySQL5.5报错
 	if [[ "$sysArch" =~  "aarch" ]];then
-		# wget --no-check-certificate -O ${mysqlDir}/mysql-5.5-fix-arm-client_plugin.patch https://down.whsir.com/downloads/mysql-5.5-fix-arm-client_plugin.patch
+		# wget -c --no-check-certificate --timeout=60 --tries=5 -O ${mysqlDir}/mysql-5.5-fix-arm-client_plugin.patch https://down.whsir.com/downloads/mysql-5.5-fix-arm-client_plugin.patch
 		cd ${mysqlDir}/mysql-5.5.62 && patch -p1 < ${rootPath}/plugins/mysql/patch/mysql-5.5-fix-arm-client_plugin.patch
 	fi
 

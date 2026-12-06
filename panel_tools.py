@@ -145,11 +145,7 @@ def mwcli(mw_input=0):
         if in_port_int < 65536 and in_port_int > 0:
             MwFirewall.instance().addAcceptPort(in_port, 'WEB面板[TOOLS修改]', 'port')
             panel_port = panel_dir + '/data/port.pl'
-            # 参数列表调用 writeFile, 避免文件名中的特殊字符被 shell 解释
-            writeFile = shutil.which('writeFile')
-            if writeFile:
-                subprocess.run([writeFile, panel_port, in_port],
-                               stdin=subprocess.DEVNULL, start_new_session=True)
+            mw.writeFile(panel_port, in_port)
             subprocess.run([INIT_CMD, 'restart_panel'],
                            stdin=subprocess.DEVNULL, start_new_session=True)
             subprocess.run([INIT_CMD, 'default'],
