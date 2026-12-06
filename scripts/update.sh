@@ -45,7 +45,9 @@ if [ ${_os} != "Darwin" ] && [ ! -d /www/server/mdserver-web/logs ]; then
 fi
 
 LOG_FILE=/var/log/mw-update.log
-{
+# 用子 shell + 进程替换写日志：主 shell 不等待 tee 收到 EOF。
+# 面板后台进程若继承管道写端，普通 `cmd | tee` 会永远等不到 EOF 而卡住不退出。
+(
 
 HTTP_PREFIX="https://"
 # 源码仓库所有者：默认上游 midoks；用自己的 fork 时设为 MW_REPO_OWNER=你的用户名
@@ -357,10 +359,12 @@ cd /www/server/mdserver-web && bash scripts/update/${OSNAME}.sh || {
     restore_code; echo "依赖更新失败，已回滚代码，更新终止"; exit 1; }
 
 
-bash /etc/rc.d/init.d/mw restart
+# 服务重启彻底脱离当前 stdio，避免守护进程继承 tee 管道写端
+bash /etc/rc.d/init.d/mw restart < /dev/null >> "$LOG_FILE" 2>&1
 if [ "$PANEL_IS_RUN" == "no" ];then
-    cd /www/server/mdserver-web && bash /etc/rc.d/init.d/mw stop
+    cd /www/server/mdserver-web && bash /etc/rc.d/init.d/mw stop < /dev/null >> "$LOG_FILE" 2>&1
 fi
+# default 只打印面板信息，保留在终端展示给用户
 bash /etc/rc.d/init.d/mw default
 
 if [ -f /usr/bin/mw ];then
@@ -377,10 +381,13 @@ endTime=`date +%s`
 ((outTime=($endTime-$startTime)/60))
 echo -e "Time consumed:\033[32m $outTime \033[0mMinute!"
 
-} 2>&1 | tee "$LOG_FILE"
-UPDATE_RC=${PIPESTATUS[0]}
+# 进程替换写日志：主 shell 不等 tee；显式关闭 stdout/stderr 让 tee 收到 EOF 后自行退出
+) > >(tee "$LOG_FILE") 2>&1
+UPDATE_RC=$?
+sleep 0.3
 if [ "$UPDATE_RC" -ne 0 ]; then
     echo -e "\n更新失败（退出码 ${UPDATE_RC}），请查看日志: ${LOG_FILE}"
     exit "$UPDATE_RC"
 fi
 echo -e "\n更新完成。"
+exit 0

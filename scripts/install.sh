@@ -26,7 +26,9 @@ if [ -f /www/server/mdserver-web/tools.py ];then
 fi
 
 LOG_FILE=/var/log/mw-install.log
-{
+# 用子 shell + 进程替换写日志：主 shell 不等待 tee 收到 EOF。
+# 面板后台进程若继承管道写端，普通 `cmd | tee` 会永远等不到 EOF 而卡住不退出。
+(
 
 HTTP_PREFIX="https://"
 # 源码仓库所有者：默认上游 midoks；用自己的 fork 时设为 MW_REPO_OWNER=你的用户名
@@ -374,7 +376,8 @@ if [ "${OSNAME}" = "macos" ];then
 	exit 0
 fi
 
-cd /www/server/mdserver-web && bash cli.sh start
+# 启动面板的服务进程彻底脱离当前 stdio，避免其后台守护进程继承 tee 管道写端
+cd /www/server/mdserver-web && bash cli.sh start < /dev/null >> "$LOG_FILE" 2>&1
 isStart=`ps -ef|grep 'gunicorn -c setting.py app:app' |grep -v grep|awk '{print $2}'`
 n=0
 while [ ! -f /etc/rc.d/init.d/mw ];
@@ -388,8 +391,9 @@ do
     fi
 done
 
-cd /www/server/mdserver-web && bash /etc/rc.d/init.d/mw stop
-cd /www/server/mdserver-web && bash /etc/rc.d/init.d/mw start
+cd /www/server/mdserver-web && bash /etc/rc.d/init.d/mw stop < /dev/null >> "$LOG_FILE" 2>&1
+cd /www/server/mdserver-web && bash /etc/rc.d/init.d/mw start < /dev/null >> "$LOG_FILE" 2>&1
+# default 只打印面板信息，保留在终端展示给用户
 cd /www/server/mdserver-web && bash /etc/rc.d/init.d/mw default
 
 sleep 2
@@ -403,8 +407,11 @@ endTime=`date +%s`
 ((outTime=(${endTime}-${startTime})/60))
 echo -e "Time consumed:\033[32m $outTime \033[0mMinute!"
 
-} 2>&1 | tee "$LOG_FILE"
-INSTALL_RC=${PIPESTATUS[0]}
+# 进程替换写日志：主 shell 不等 tee；显式关闭 stdout/stderr 让 tee 收到 EOF 后自行退出
+) > >(tee "$LOG_FILE") 2>&1
+INSTALL_RC=$?
+# 给 tee 一点时间把最后几行刷入日志
+sleep 0.3
 if [ "$INSTALL_RC" -ne 0 ]; then
 	echo -e "\n安装失败（退出码 ${INSTALL_RC}），请查看日志: ${LOG_FILE}"
 	exit "$INSTALL_RC"
@@ -412,3 +419,4 @@ fi
 
 echo -e "\nInstall completed. If error occurs, please contact us with the log file mw-install.log ."
 echo "安装完毕，如果出现错误，请带上同目录下的安装日志 mw-install.log 联系我们反馈."
+exit 0
