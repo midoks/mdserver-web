@@ -29,6 +29,8 @@ LOG_FILE=/var/log/mw-install.log
 {
 
 HTTP_PREFIX="https://"
+# 源码仓库所有者：默认上游 midoks；用自己的 fork 时设为 MW_REPO_OWNER=你的用户名
+MW_REPO_OWNER=${MW_REPO_OWNER:-midoks}
 LOCAL_ADDR=common
 cn=$(curl -fsSL -m 10 -s http://ipinfo.io/json | grep "\"country\": \"CN\"")
 if [ ! -z "$cn" ] || [ "$?" = "0" ] ;then
@@ -298,7 +300,7 @@ if [ $OSNAME != "macos" ];then
 
 	if [ ! -d /www/server/mdserver-web ];then
 		rm -rf /tmp/mdserver-web-master
-		mw_dl_github "https://github.com/midoks/mdserver-web/archive/refs/heads/master.tar.gz" \
+		mw_dl_github "https://github.com/${MW_REPO_OWNER}/mdserver-web/archive/refs/heads/master.tar.gz" \
 			/tmp/master.tar.gz 2048 gz \
 			"https://gitee.com/midoks/mdserver-web/repository/archive/master.tar.gz" || {
 			echo "源码下载失败，安装终止"; exit 1; }

@@ -47,6 +47,8 @@ LOG_FILE=/var/log/mw-update.log
 {
 
 HTTP_PREFIX="https://"
+# 源码仓库所有者：默认上游 midoks；用自己的 fork 时设为 MW_REPO_OWNER=你的用户名
+MW_REPO_OWNER=${MW_REPO_OWNER:-midoks}
 LOCAL_ADDR=common
 cn=$(curl -fsSL -m 10 -s http://ipinfo.io/json | grep "\"country\": \"CN\"")
 if [ ! -z "$cn" ] || [ "$?" = "0" ] ;then
@@ -294,7 +296,7 @@ tar -czf "${BACKUP_DIR}/code-backup.tar.gz" -C /www/server/mdserver-web \
     --exclude='__pycache__' --exclude='*.pyc' . 2>/dev/null || echo "警告：备份失败，继续更新"
 
 rm -rf /tmp/mdserver-web-master
-mw_dl_github "https://github.com/midoks/mdserver-web/archive/refs/heads/master.tar.gz" \
+mw_dl_github "https://github.com/${MW_REPO_OWNER}/mdserver-web/archive/refs/heads/master.tar.gz" \
     /tmp/master.tar.gz 2048 gz \
     "https://gitee.com/midoks/mdserver-web/repository/archive/master.tar.gz" || {
     echo "更新包下载失败，已保留原有代码，更新终止"; exit 1; }
