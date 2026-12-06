@@ -168,6 +168,25 @@ function uploadStart(d) {
 			}
 			var h = this;
 			this.FileProgress = 0;
+			// 统一推进：成功或失败都要计数，否则任一文件失败会让"开始上传"按钮永久禁用
+			var step = function() {
+				h.num++;
+				if(i.length > 1) {
+					var k = (h.num == i.length) ? '上传完成': '已上传';
+					$("#totalProgress").html("<p>" + k + h.num + "/" + i.length + "</p><progress value='" + h.num + "' max='" + i.length + "' ></progress>")
+				}
+				if(h.num == i.length) {
+					c.opt.disabled = false;
+					c.up.disabled = false;
+					c.file_input.disabled = false;
+					h.num = 0
+				}
+				if(!d) {
+					getFiles(getCookie("open_dir_path"));
+				} else{
+					d();
+				}
+			};
 			this.str.carry({
 				url: this.url,
 				data: f,
@@ -185,29 +204,27 @@ function uploadStart(d) {
 				},
 				success: function(j) {
 					h.str.serverdata = false;
+					// 后端业务失败仍返回 HTTP 200 + status=false，必须解析后判定，
+					// 否则会误报"已上传成功"（目录非法、文件名非法、保存异常等）
+					var ret = null;
+					try { ret = JSON.parse(j); } catch (_) {}
+					if (ret && ret.status === false) {
+						h.SetTxt(i[e][1], '上传失败:' + (ret.msg || '未知错误'), "red");
+						h.ready(i, e + 1, g);
+						step();
+						return
+					}
 					h.SetTxt(i[e][1], '已上传成功', "#005100");
 					h.ready(i, e + 1, g);
-					h.num++;
-					if(i.length > 1) {
-						var k = (h.num == i.length) ? '上传完成': '已上传';
-						$("#totalProgress").html("<p>" + k + h.num + "/" + i.length + "</p><progress value='" + h.num + "' max='" + i.length + "' ></progress>")
-					}
-					if(h.num == i.length) {
-						c.opt.disabled = false;
-						c.up.disabled = false;
-						c.file_input.disabled = false;
-						h.num = 0
-					}
-					if(!d) {
-						getFiles(getCookie("open_dir_path"));
-					} else{
-						d();
-					}
+					step();
 				},
 				error: function(j) {
-					h.SetTxt(i[e][1], lan.upload.up_err, "red");
+					// 显示 HTTP 状态码，便于定位 413/500/504 等真实原因
+					var code = (j && j.status !== undefined) ? j.status : j;
+					h.SetTxt(i[e][1], lan.upload.up_err + '(HTTP ' + code + ')', "red");
 					h.str.serverdata = false;
-					h.ready(i, e + 1, g)
+					h.ready(i, e + 1, g);
+					step();
 				},
 				cache: false
 			})

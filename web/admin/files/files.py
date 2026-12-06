@@ -11,6 +11,9 @@
 import os
 import time
 import json
+import stat
+import shutil
+import subprocess
 
 from flask import Blueprint, render_template
 from flask import request
@@ -217,10 +220,23 @@ def upload_file():
         s_path = filename
     p_stat = os.stat(s_path)
 
-    # print(filename)
-    f.save(filename)
-    os.chown(filename, p_stat.st_uid, p_stat.st_gid)
-    os.chmod(filename, p_stat.st_mode)
+    try:
+        # 覆盖已存在的只读文件（如模型权重、.user.ini 等）前先去掉只读/不可变属性
+        if os.path.exists(filename) and not os.access(filename, os.W_OK):
+            chattr = shutil.which('chattr')
+            if chattr:
+                subprocess.run([chattr, '-i', '--', filename],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            os.chmod(filename, 0o600)
+        f.save(filename)
+        os.chown(filename, p_stat.st_uid, p_stat.st_gid)
+        os.chmod(filename, stat.S_IMODE(p_stat.st_mode))
+    except Exception as e:
+        # 把真实原因返回给前端（原来是 500，前端只显示"上传错误"看不到原因）
+        err = str(e)
+        if 'No space left' in err or '28' in err:
+            err = '磁盘空间不足，无法保存文件'
+        return mw.returnData(False, '保存失败:' + err)
 
     msg = mw.getInfo('上传文件[{1}] 到 [{2}]成功!', (filename, path))
     mw.writeLog('文件管理', msg)

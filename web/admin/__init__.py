@@ -57,6 +57,23 @@ app.config["COMPRESS_LEVEL"] = 4
 app.config["COMPRESS_MIN_SIZE"] = 500  # 最小压缩大小
 Compress(app)
 
+# 大文件上传：Werkzeug 会把超过内存阈值的上传内容 spool 到系统临时目录。
+# 很多服务器 /tmp 是 tmpfs（只有几十~几百 MB），上传数百 MB 的模型/备份会报
+# "上传错误"（磁盘不足/500）。把临时目录指向 /www 数据盘，并放宽表单限制。
+import tempfile as _mw_tempfile
+try:
+    _upload_tmp = os.path.join(mw.getWwwDir(), '.upload_tmp')
+    os.makedirs(_upload_tmp, exist_ok=True)
+    _mw_tempfile.tempdir = _upload_tmp
+except Exception:
+    pass
+# Flask 3.x / Werkzeug 3.x：默认 500000 字节的 form 内存阈值过小，放宽到 100MB
+try:
+    app.config['MAX_FORM_MEMORY_SIZE'] = 100 * 1024 * 1024
+    app.config['MAX_FORM_PARTS'] = 10000
+except Exception:
+    pass
+
 # 缓存配置
 cache = Cache(config={'CACHE_TYPE': 'SimpleCache'})
 cache.init_app(app, config={'CACHE_TYPE': 'SimpleCache'})
@@ -200,12 +217,19 @@ def requestAfter(response):
     #   session 里保留最近 N 个 token, 容忍并发 AJAX 的轮换竞态
     #   只在必要时设置 cookie (cookie 不存在或 token 变化时), 避免静态资源重复写
     method = (request.method or 'GET').upper()
+    path = request.path or '/'
     existing_token = request.cookies.get(csrf_mw.COOKIE_NAME)
 
     if method in ('POST', 'PUT', 'PATCH', 'DELETE'):
-        token = csrf_mw.generate_token()  # 危险请求后轮换
-        csrf_mw.push_token(token)
-        csrf_mw.set_csrf_cookie(response, token)
+        # 文件上传为串行多请求：若每次上传完成都轮换 token，浏览器 cookie 写入与
+        # 下一个请求读取存在竞态，会让后续文件上传偶发 403 "上传错误"。
+        # 上传接口沿用现有 token（双提交校验仍然生效），不在此轮换。
+        if path == '/files/upload_file' and existing_token:
+            csrf_mw.push_token(existing_token)
+        else:
+            token = csrf_mw.generate_token()  # 危险请求后轮换
+            csrf_mw.push_token(token)
+            csrf_mw.set_csrf_cookie(response, token)
     elif not existing_token:
         token = csrf_mw.generate_token()  # 首次请求
         csrf_mw.push_token(token)
