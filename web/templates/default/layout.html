@@ -10,7 +10,9 @@
 <link href="/static/bootstrap-3.3.5/css/bootstrap.min.css?v={{config.version}}" rel="stylesheet">
 <link href="/static/css/site.css?v={{config.version}}" rel="stylesheet">
 <link href="/static/codemirror/lib/codemirror.css?v={{config.version}}" rel="stylesheet">
-<script src="/static/language/Simplified_Chinese/lan.js?v={{config.version}}"></script>
+<link rel="stylesheet" href="/static/build/xterm.css?v={{config.version}}">
+<link rel="stylesheet" href="/static/build/addons/fullscreen/fullscreen.css?v={{config.version}}">
+
 <!--[if lte IE 9]>
 	<script src="/static/js/requestAnimationFrame.js"></script>
 <![endif]-->
@@ -61,10 +63,24 @@
                 </div>
             </div>
             <button style="display: none;" id="mw_copys" class="mw_copy" data-clipboard-text=""></button>
-            <link rel="stylesheet" href="/static/build/xterm.css?v={{config.version}}">
-            <link rel="stylesheet" href="/static/build/addons/fullscreen/fullscreen.css?v={{config.version}}">
+            <script src="/static/language/Simplified_Chinese/lan.js?v={{config.version}}"></script>
             <script src="/static/js/jquery-1.10.2.min.js"></script>
             <script src="/static/js/jquery.cookie-1.4.1.min.js"></script>
+            <script>
+            // 强制安全路径: 给同源绝对路径的 ajax 请求补前缀
+            window.MW_BASE = '{{ data["safe_prefix"] }}';
+            (function($){
+                if(!window.MW_BASE){ return; }
+                var base = window.MW_BASE;
+                $.ajaxPrefilter(function(options){
+                    var url = options.url;
+                    if(options.crossDomain || typeof url !== 'string'){ return; }
+                    if(url.charAt(0) !== '/' || url.charAt(1) === '/'){ return; }
+                    if(url === base || url.indexOf(base + '/') === 0 || url.indexOf(base + '?') === 0){ return; }
+                    options.url = base + url;
+                });
+            })(jQuery);
+            </script>
             <script src="/static/js/bootstrap.min.js"></script>
             <script src="/static/layer/layer.js"></script>
             <script src="/static/js/jquery.fly.min.js"></script>
@@ -75,7 +91,7 @@
             <script src="/static/build/addons/fullscreen/fullscreen.js"></script>
             <script src="/static/js/socket.io.min.js"></script>
             <script src="/static/build/addons/winptyCompat/winptyCompat.js"></script>
-            <script src="/static/js/term-websocketio.js"></script>
+            <script src="/static/js/term-websocketio.js?v={{config.version}}"></script>
             <script>
             // CSRF 双提交: 从 cookie 读 csrf_token 放 X-CSRF-Token header
             (function($){
@@ -173,6 +189,7 @@ $('.panel_ad_list_mode').click(function(){
 
 
 var thisPath = window.location.pathname.trim()+window.location.search;
+thisPath = thisPath.replace((window.MW_BASE || ""), '');
 if (thisPath.indexOf('?')>-1){
     var tag = $.getUrlParam('tag');
     if(tag != undefined){

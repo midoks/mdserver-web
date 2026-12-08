@@ -159,6 +159,86 @@
 <script type="text/javascript" src="/static/js/Validform_v5.3.2_min.js?v={{config.version}}"></script>
 <script type="text/javascript" src="/static/layer/layer.js?v={{config.version}}"></script>
 <script type="text/javascript">
+// 强制安全路径: 给同源绝对路径的 ajax 请求补前缀
+var MW_BASE = '{{ data["safe_prefix"] }}';
+
+// 登录公钥凭证: base64(公钥+过期时间), 5 分钟有效, 刷新页面重新获取
+var LOGIN_KEY = '{{ login_key_b64|default("") }}';
+
+function _b64ToBytes(b64){
+	var bin = atob(b64);
+	var arr = new Uint8Array(bin.length);
+	for(var i=0;i<bin.length;i++){ arr[i] = bin.charCodeAt(i); }
+	return arr;
+}
+function _bytesToB64(bytes){
+	var bin = '';
+	for(var i=0;i<bytes.length;i++){ bin += String.fromCharCode(bytes[i]); }
+	return btoa(bin);
+}
+function _bytesToBigInt(bytes){
+	var hex = '';
+	for(var i=0;i<bytes.length;i++){
+		var h = bytes[i].toString(16);
+		hex += (h.length === 1 ? '0' + h : h);
+	}
+	return hex ? BigInt('0x' + hex) : BigInt(0);
+}
+function _bigIntToBytes(num, len){
+	var hex = num.toString(16);
+	if(hex.length % 2 === 1){ hex = '0' + hex; }
+	var size = hex.length / 2;
+	var arr = new Uint8Array(len);
+	for(var i=0;i<size;i++){ arr[len - size + i] = parseInt(hex.substr(i * 2, 2), 16); }
+	return arr;
+}
+function _bigIntModPow(base, exp, mod){
+	var result = BigInt(1);
+	base = base % mod;
+	while(exp > BigInt(0)){
+		if(exp & BigInt(1)){ result = (result * base) % mod; }
+		exp >>= BigInt(1);
+		base = (base * base) % mod;
+	}
+	return result;
+}
+// RSA(PKCS#1 v1.5) 加密
+function rsaEncrypt(text){
+	var meta = JSON.parse(atob(LOGIN_KEY));
+	if(Math.floor(Date.now() / 1000) > meta.exp){
+		throw new Error('登录密钥已过期,请刷新页面重试!');
+	}
+	var n = _bytesToBigInt(_b64ToBytes(meta.n));
+	var e = BigInt(meta.e);
+	var k = Math.ceil(n.toString(16).length / 2);
+	var msg = new TextEncoder().encode(text);
+	if(msg.length > k - 11){
+		throw new Error('用户名或密码过长!');
+	}
+
+	var psLen = k - msg.length - 3;
+	var em = new Uint8Array(k);
+	em[1] = 2;
+	var rand = new Uint8Array(psLen);
+	crypto.getRandomValues(rand);
+	for(var i=0;i<psLen;i++){ em[2 + i] = (rand[i] % 255) + 1; }
+	em[2 + psLen] = 0;
+	em.set(msg, 3 + psLen);
+
+	return _bytesToB64(_bigIntToBytes(_bigIntModPow(_bytesToBigInt(em), e, n), k));
+}
+
+(function($){
+    if(!MW_BASE){ return; }
+    $.ajaxPrefilter(function(options){
+        var url = options.url;
+        if(options.crossDomain || typeof url !== 'string'){ return; }
+        if(url.charAt(0) !== '/' || url.charAt(1) === '/'){ return; }
+        if(url === MW_BASE || url.indexOf(MW_BASE + '/') === 0 || url.indexOf(MW_BASE + '?') === 0){ return; }
+        options.url = MW_BASE + url;
+    });
+})(jQuery);
+
 // CSRF 双提交: 原生 cookie 读取 (login 页未引 jquery.cookie)
 (function($){
     function getCsrfToken(){
@@ -222,15 +302,29 @@ $(function(){
 });
 
 $('#login-button').click(function(){
-	var username = encodeURIComponent($("input[name='username']").val());
-	var password = encodeURIComponent($("input[name='password']").val());
+	var username = $("input[name='username']").val();
+	var password = $("input[name='password']").val();
 	var code = $("input[name='code']").val();
 	if(username == '' || password == ''){
 		layer.msg("表单错误,请重新输入!",{icon:2});
 		return;
 	}
-			
-	var data = 'username='+username+'&password='+password+'&code='+code;
+
+	// RSA 加密用户名与密码, 防止明文被劫持(密钥不可用时回退明文)
+	var encrypted = (LOGIN_KEY != '' && typeof BigInt !== 'undefined' && window.crypto && crypto.getRandomValues);
+	var cipher = '';
+	if(encrypted){
+		try{
+			cipher = rsaEncrypt(JSON.stringify({u: username, p: password}));
+		}catch(e){
+			layer.msg(e.message || '登录加密失败,请刷新页面重试!',{icon:2});
+			return;
+		}
+	}
+
+	var data = encrypted
+		? {key: LOGIN_KEY, cipher: cipher, code: code}
+		: {username: username, password: password, code: code};
 	var loadT = layer.msg("正在登录中...",{icon:16,time:0,shade: [0.3, '#000']});
 	$.post('/do_login',data,function(rdata){
 		// console.log('do_login',rdata);
@@ -243,7 +337,7 @@ $('#login-button').click(function(){
 			$("input[name='password']").val('');
 			num = rdata.msg.substring(rdata.msg.indexOf('[')+1,rdata.msg.indexOf(']'))
 			if(num < 5){
-				var code_html = '<img width="100" height="40" class="passcode" onClick="this.src=this.src.split(\'?\')[0] + \'?\'+new Date().getTime()" src="/code" style="border: 1px solid #ccc; float: right;">';
+				var code_html = '<img width="100" height="40" class="passcode" onClick="this.src=this.src.split(\'?\')[0] + \'?\'+new Date().getTime()" src="'+MW_BASE+'/code" style="border: 1px solid #ccc; float: right;">';
 				$('#mw_yzm').html(code_html);
 				// $(".login").css("height","332px");
 				$("input[name='code']").val('');
@@ -261,14 +355,17 @@ $('#login-button').click(function(){
 			 	value: '',
 			 	title: '二次验证',
 			}, function(value, index, elem){
-			 	$.post('/verify_login',{'auth':value,'username':username,'password':password},function(vdata){
+				var verify_data = encrypted
+					? {'auth': value, 'key': LOGIN_KEY, 'cipher': cipher}
+					: {'auth': value, 'username': username, 'password': password};
+			 	$.post('/verify_login', verify_data, function(vdata){
 			 		if (vdata.status < 0){
 			 			layer.msg(vdata.msg,{icon:2,time:5000});
 			 			return;
 			 		}
 
 			 		layer.close(index);
-			 		window.location.href = '/';	
+			 		window.location.href = (MW_BASE || '') + '/';
 			 	},'json');
 			  	
 			});
@@ -276,7 +373,7 @@ $('#login-button').click(function(){
 		}
 		
 		layer.msg(rdata.msg,{icon:16,time:0,shade: [0.3, '#000']});
-		window.location.href = '/';	
+		window.location.href = (MW_BASE || '') + '/';
 	},'json');
 });
 

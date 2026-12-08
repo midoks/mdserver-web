@@ -1598,7 +1598,7 @@ function getImage(fileName){
 
 //获取文件数据
 function getFileBytes(fileName, fileSize){
-    window.open('/files/download?filename='+encodeURIComponent(fileName));
+    window.open((window.MW_BASE || '') + '/files/download?filename='+encodeURIComponent(fileName));
 }
 
 

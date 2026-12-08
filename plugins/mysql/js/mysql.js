@@ -956,7 +956,8 @@ function delBackup(filename, name, path){
     if(typeof(path) == "undefined"){
         path = "";
     }
-    myPost('delete_db_backup',{filename:filename,path:path},function(){
+    myPost('delete_db_backup',{filename:filename,path:path},function(data){
+        var rdata = $.parseJSON(data.data);
         layer.msg(rdata.msg, { icon: rdata.status ? 1 : 2 });
         setTimeout(function(){
             setBackupReq(name);
@@ -965,7 +966,7 @@ function delBackup(filename, name, path){
 }
 
 function downloadBackup(file){
-    window.open('/files/download?filename='+encodeURIComponent(file));
+    windowDownload(file);
 }
 
 function importBackup(file,name){

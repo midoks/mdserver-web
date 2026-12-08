@@ -170,14 +170,14 @@ function getSList(isdisplay) {
                 plugin_title = plugin.title + ' ' + plugin.setup_version;
             }
 
-            icon_link = "/plugins/file?name="+plugin.name+"&f=ico.png";
+            icon_link = (window.MW_BASE || '') + "/plugins/file?name="+plugin.name+"&f=ico.png";
             if (plugin.icon != ''){
-                icon_link = "/plugins/file?name="+plugin.name+"&f="+plugin.icon;
+                icon_link = (window.MW_BASE || '') + "/plugins/file?name="+plugin.name+"&f="+plugin.icon;
             }
 
             sBody += '<tr>' +
                 '<td><span ' + titleClick + '>'+
-                '<img data-src="'+icon_link+'" src="/static/img/loading.gif">' + plugin_title + '</span></td>' +
+                '<img data-src="'+icon_link+'" src="'+(window.MW_BASE || '')+'/static/img/loading.gif">' + plugin_title + '</span></td>' +
                 '<td>' + plugin.ps + '</td>' +
                 '<td>' + softPath + '</td>' +
                 '<td>' + state + '</td>' +
@@ -416,7 +416,7 @@ function indexListHtml(callback){
             con += '<div class="col-sm-3 col-md-3 col-lg-3" data-id="' + htmlEncode(data_id) + '">\
                 <span class="spanmove"></span>\
                 <div onclick="softMain(\'' + jsEncode(plugin.name) + '\',\'' + jsEncode(plugin.title) + '\',\'' + jsEncode(plugin.setup_version) + '\')">\
-                <div class="image"><img bk-src="/static/img/loading.gif" src="/plugins/file?name=' + htmlEncode(plugin.name) + '&f=ico.png" style="max-width:48px;"></div>\
+                <div class="image"><img bk-src="'+(window.MW_BASE || '')+'/static/img/loading.gif" src="'+(window.MW_BASE || '')+'/plugins/file?name=' + htmlEncode(plugin.name) + '&f=ico.png" style="max-width:48px;"></div>\
                 <div class="sname">' +  htmlEncode(name) + state + '</div>\
                 </div>\
             </div>';

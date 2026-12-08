@@ -802,7 +802,7 @@ function getBackup(id,name,page) {
 				continue;
 			}
 			
-			var ftpdown = "<a class='btlink' href='/files/download?filename="+htmlEncode(frdata.data[i].filename)+"&name="+htmlEncode(frdata.data[i].name)+"' target='_blank'>下载</a> | ";
+			var ftpdown = "<a class='btlink' href='"+(window.MW_BASE || '')+"/files/download?filename="+htmlEncode(frdata.data[i].filename)+"&name="+htmlEncode(frdata.data[i].name)+"' target='_blank'>下载</a> | ";
 			body += "<tr><td><span class='glyphicon glyphicon-file'></span>"+htmlEncode(frdata.data[i].name)+"</td>\
 					<td>" + (toSize(frdata.data[i].size)) + "</td>\
 					<td>" + htmlEncode(frdata.data[i].add_time) + "</td>\

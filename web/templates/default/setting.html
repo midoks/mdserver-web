@@ -128,6 +128,27 @@
 				</p>
 
 				<p class="mtb15">
+					<span class="set-tit text-right" title="单点登录" style="float: left;">单点登录</span>
+					<input class="btswitch btswitch-ios" id="cfg_single_login" type="checkbox" {% if data['single_login']['open'] %}checked{% endif %}/>
+	                <label class="btswitch-btn ml5" for="cfg_single_login" style="float: left;margin-top:4px;" onclick="setSingleLogin()"></label>
+					<span class="set-info c7">开启后同一时间只允许一个会话登录面板，新登录会使其它会话失效，默认开启</span>
+				</p>
+
+				<p class="mtb15">
+					<span class="set-tit text-right" title="登录有效期">登录有效期</span>
+					<input id="login_expire" class="inputtxt bt-input-text" type="number" min="7200" style="width:140px;" value="{{data['login_expire']}}" placeholder="单位: 秒">
+					<button type="button" class="btn btn-success btn-sm ml5" onclick="setLoginExpire()">保存</button>
+					<span class="set-info c7">登录会话有效期，单位秒，默认 604800 秒（7天），最低 7200 秒（2小时）</span>
+				</p>
+
+				<p class="mtb15">
+					<span class="set-tit text-right" title="强制安全路径" style="float: left;">强制安全路径</span>
+					<input class="btswitch btswitch-ios" id="cfg_force_safe_path" type="checkbox" {% if data['force_safe_path']['open'] %}checked{% endif %}/>
+	                <label class="btswitch-btn ml5" for="cfg_force_safe_path" style="float: left;margin-top:4px;" onclick="setForceSafePath()"></label>
+					<span class="set-info c7">开启后所有访问（含接口与静态资源）都必须带安全入口前缀，如：<b>{{data['admin_path']}}/setting/index</b></span>
+				</p>
+
+				<p class="mtb15">
 					<span class="set-tit text-right" title="API接口" style="float: left;">API接口</span>
 					<input class="btswitch btswitch-ios" id="cfg_panel_api" type="checkbox" {% if data['panel_api']['open'] %}checked{% endif %}/>
 	                <label class="btswitch-btn ml5" for="cfg_panel_api" style="float: left;margin-top:4px;" onclick="setPanelApi()"></label>

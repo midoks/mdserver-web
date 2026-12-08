@@ -1,5 +1,18 @@
 //默认显示7天周期图表
 
+// 复用 echarts 实例, 避免每次切换时间范围都重新 init 造成实例/resize监听泄漏
+function mwChart(domId){
+	var dom = document.getElementById(domId);
+	var chart = echarts.getInstanceByDom(dom);
+	if (!chart) {
+		chart = echarts.init(dom);
+		window.addEventListener("resize", function(){
+			chart.resize();
+		});
+	}
+	return chart;
+}
+
 setTimeout(function(){
 	Wday(0,'getload');
 },100);
@@ -241,7 +254,7 @@ function getBeforeDate(n){
 function cpu(b,e){
 	$.get('/system/get_cpu_io?start='+b+'&end='+e,function(rdata){
 		var rdata = rdata.data;
-		var myChartCpu = echarts.init(document.getElementById('cupview'));
+		var myChartCpu = mwChart('cupview');
 		var xData = [];
 		var yData = [];
 		//var zData = [];
@@ -303,9 +316,6 @@ function cpu(b,e){
 			]
 		};
 		myChartCpu.setOption(option);
-	   window.addEventListener("resize",function(){
-			myChartCpu.resize();
-		});
 	},'json');
 }
 
@@ -313,7 +323,7 @@ function cpu(b,e){
 function mem(b,e){
 	$.get('/system/get_cpu_io?start='+b+'&end='+e,function(rdata){
 		var rdata = rdata.data;
-		var myChartMen = echarts.init(document.getElementById('memview'));
+		var myChartMen = mwChart('memview');
 		var xData = [];
 		//var yData = [];
 		var zData = [];
@@ -375,9 +385,6 @@ function mem(b,e){
 			]
 		};
 		myChartMen.setOption(option);
-		window.addEventListener("resize",function(){
-			myChartMen.resize();
-		});
 	},'json');
 }
 
@@ -385,7 +392,7 @@ function mem(b,e){
 function disk(b,e){
 	$.get('/system/get_disk_io?start='+b+'&end='+e,function(rdata){
 		var rdata = rdata.data;
-		var myChartDisk = echarts.init(document.getElementById('diskview'));
+		var myChartDisk = mwChart('diskview');
 		var rData = [];
 		var wData = [];
 		var xData = [];
@@ -463,9 +470,6 @@ function disk(b,e){
 			]
 		};
 		myChartDisk.setOption(option);
-		window.addEventListener("resize",function(){
-			myChartDisk.resize();
-		});
 	},'json');
 }
 
@@ -473,7 +477,7 @@ function disk(b,e){
 function network(b,e){
 	$.get('/system/get_network_io?start='+b+'&end='+e,function(rdata){
 		var rdata = rdata.data;
-		var myChartNetwork = echarts.init(document.getElementById('network'));
+		var myChartNetwork = mwChart('network');
 		var aData = [];
 		var bData = [];
 		var cData = [];
@@ -553,9 +557,6 @@ function network(b,e){
 			]
 		};
 		myChartNetwork.setOption(option);
-		window.addEventListener("resize",function(){
-			myChartNetwork.resize();
-		});
 	},'json');
 }
 //负载
@@ -693,13 +694,13 @@ function getload_old(b,e){
 function getload(b,e){
 	$.get('/system/get_load_average?start='+b+'&end='+e,function(rdata){
 		var rdata = rdata.data;
-		var myChartgetload = echarts.init(document.getElementById('getloadview'));
+		var myChartgetload = mwChart('getloadview');
 		var aData = [];
 		var bData = [];
 		var xData = [];
 		var yData = [];
 		var zData = [];
-		
+
 		for(var i = 0; i < rdata.length; i++){
 			xData.push(rdata[i].addtime);
 			yData.push(rdata[i].pro);
@@ -867,8 +868,5 @@ function getload(b,e){
 			textStyle: { color: '#666',fontSize: 12}
 		}
 		myChartgetload.setOption(option);
-		window.addEventListener("resize",function(){
-			myChartgetload.resize();
-		})
 	},'json');
 }

@@ -23,6 +23,9 @@ MyAjax.prototype.handle = function(d, f) {
 }, MyAjax.prototype.out = function(b) {
 	this.transit = !0, this.erromsg = 504, this.stop = !0, "function" == typeof b.error && b.error(504)
 }, MyAjax.prototype.carry = function(j) {
+	if(window.MW_BASE && typeof j.url === "string" && j.url.charAt(0) === "/" && j.url.indexOf(window.MW_BASE + "/") !== 0 && j.url !== window.MW_BASE) {
+		j.url = window.MW_BASE + j.url
+	}
 	var i, h, g, l;
 	if(j.lock && !this.transit) {
 		return !1

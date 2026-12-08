@@ -769,15 +769,15 @@ function get_service_list() {
         for (var i = 0; i < rdata.serviceList.length; i++) {
         tbody_tr += '<tr>\
 				<td>' + htmlEncode(rdata.serviceList[i].name) + '</td>\
-				<td><a style="cursor:pointer" onclick="set_runlevel_state(0,\'' + jsEncode(rdata.serviceList[i].name) + '\')">' + htmlEncode(rdata.serviceList[i].runlevel_0) + '</a></td>\
-				<td><a style="cursor:pointer" onclick="set_runlevel_state(1,\'' + jsEncode(rdata.serviceList[i].name) + '\')">' + htmlEncode(rdata.serviceList[i].runlevel_1) + '</a></td>\
-				<td><a style="cursor:pointer" onclick="set_runlevel_state(2,\'' + jsEncode(rdata.serviceList[i].name) + '\')">' + htmlEncode(rdata.serviceList[i].runlevel_2) + '</a></td>\
-				<td><a style="cursor:pointer" onclick="set_runlevel_state(3,\'' + jsEncode(rdata.serviceList[i].name) + '\')">' + htmlEncode(rdata.serviceList[i].runlevel_3) + '</a></td>\
-				<td><a style="cursor:pointer" onclick="set_runlevel_state(4,\'' + jsEncode(rdata.serviceList[i].name) + '\')">' + htmlEncode(rdata.serviceList[i].runlevel_4) + '</a></td>\
-				<td><a style="cursor:pointer" onclick="set_runlevel_state(5,\'' + jsEncode(rdata.serviceList[i].name) + '\')">' + htmlEncode(rdata.serviceList[i].runlevel_5) + '</a></td>\
-				<td><a style="cursor:pointer" onclick="set_runlevel_state(6,\'' + jsEncode(rdata.serviceList[i].name) + '\')">' + htmlEncode(rdata.serviceList[i].runlevel_6) + '</a></td>\
-				<td style="text-wrap:wrap;">' + htmlEncode(rdata.serviceList[i].ps) + '</td>\
-				<td><a class="btlink" onclick="remove_service(\'' + jsEncode(rdata.serviceList[i].name) + '\')">删除</a></td>\
+				<td><a style="cursor:pointer" onclick="set_runlevel_state(0,\'' + (rdata.serviceList[i].name) + '\')">' + (rdata.serviceList[i].runlevel_0) + '</a></td>\
+				<td><a style="cursor:pointer" onclick="set_runlevel_state(1,\'' + (rdata.serviceList[i].name) + '\')">' + (rdata.serviceList[i].runlevel_1) + '</a></td>\
+				<td><a style="cursor:pointer" onclick="set_runlevel_state(2,\'' + (rdata.serviceList[i].name) + '\')">' + (rdata.serviceList[i].runlevel_2) + '</a></td>\
+				<td><a style="cursor:pointer" onclick="set_runlevel_state(3,\'' + (rdata.serviceList[i].name) + '\')">' + (rdata.serviceList[i].runlevel_3) + '</a></td>\
+				<td><a style="cursor:pointer" onclick="set_runlevel_state(4,\'' + (rdata.serviceList[i].name) + '\')">' + (rdata.serviceList[i].runlevel_4) + '</a></td>\
+				<td><a style="cursor:pointer" onclick="set_runlevel_state(5,\'' + (rdata.serviceList[i].name) + '\')">' + (rdata.serviceList[i].runlevel_5) + '</a></td>\
+				<td><a style="cursor:pointer" onclick="set_runlevel_state(6,\'' + (rdata.serviceList[i].name) + '\')">' + (rdata.serviceList[i].runlevel_6) + '</a></td>\
+				<td style="text-wrap:wrap;">' + (rdata.serviceList[i].ps) + '</td>\
+				<td><a class="btlink" onclick="remove_service(\'' + (rdata.serviceList[i].name) + '\')">删除</a></td>\
 			</tr>';
         }
         var tbody = '<thead>\

@@ -2,8 +2,8 @@
 PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin:/usr/local/sbin:~/bin:/opt/homebrew/bin
 export PATH
 
-# cd /Users/midoks/Desktop/mwdev/server/mdserver-web/plugins/openresty && bash install.sh install 1.31.1
-# cd /www/server/mdserver-web/plugins/openresty && bash install.sh install 1.31.1
+# cd /Users/midoks/Desktop/mwdev/server/mdserver-web/plugins/openresty && bash install.sh install 1.31.9
+# cd /www/server/mdserver-web/plugins/openresty && bash install.sh install 1.31.9
 
 curPath=`pwd`
 rootPath=$(dirname "$curPath")
@@ -170,6 +170,7 @@ Install_openresty()
 	$OPTIONS \
 	--with-stream \
 	--with-http_v2_module \
+	--with-http_v3_module \
 	--with-http_ssl_module  \
 	--with-http_slice_module \
 	--with-http_stub_status_module \

@@ -141,6 +141,68 @@ def set_basic_auth():
     return mw.returnData(True, '设置成功!')
 
 
+# 开关单点登录(默认开启)
+@blueprint.route('/set_single_login', endpoint='set_single_login', methods=['POST'])
+@panel_login_required
+def set_single_login():
+    data = thisdb.getOptionByJson('single_login', default={'open': True})
+    data['open'] = not data.get('open', True)
+    thisdb.setOption('single_login', json.dumps(data))
+
+    if data['open']:
+        # 开启时把当前会话设为唯一有效会话, 避免自己掉线
+        from admin import single_login
+        single_login.loginBind()
+
+    utils_config.invalidateGlobalVar()
+    if data['open']:
+        return mw.returnData(True, '开启单点登录成功!')
+    return mw.returnData(True, '关闭单点登录成功!')
+
+
+# 设置登录有效期(单位秒, 默认7天, 最低2小时)
+@blueprint.route('/set_login_expire', endpoint='set_login_expire', methods=['POST'])
+@panel_login_required
+def set_login_expire():
+    value = request.form.get('login_expire', '').strip()
+    if re.match(r'^\d+$', value) is None:
+        return mw.returnData(False, '请输入整数秒!')
+
+    expire = int(value)
+    if expire < 2 * 60 * 60:
+        return mw.returnData(False, '登录有效期不能低于2小时(7200秒)!')
+    if expire > 10 * 365 * 24 * 60 * 60:
+        return mw.returnData(False, '登录有效期过大!')
+
+    thisdb.setOption('login_expire', str(expire))
+    utils_config.invalidateGlobalVar()
+    mw.writeLog('面板设置', '设置登录有效期为: %s 秒' % expire)
+    return mw.returnData(True, '登录有效期设置成功!')
+
+
+# 开关强制安全路径(默认关闭)
+@blueprint.route('/set_force_safe_path', endpoint='set_force_safe_path', methods=['POST'])
+@panel_login_required
+def set_force_safe_path():
+    data = thisdb.getOptionByJson('force_safe_path', default={'open': False})
+    is_open = not data.get('open', False)
+
+    admin_path = (thisdb.getOption('admin_path', default='') or '').strip('/')
+    if is_open and admin_path == '':
+        return mw.returnData(False, '请先设置安全入口!')
+
+    data['open'] = is_open
+    thisdb.setOption('force_safe_path', json.dumps(data))
+    utils_config.invalidateGlobalVar()
+
+    if is_open:
+        mw.writeLog('面板设置', '开启强制安全路径')
+        return mw.returnData(True, '开启强制安全路径成功!', {'prefix': '/' + admin_path})
+
+    mw.writeLog('面板设置', '关闭强制安全路径')
+    return mw.returnData(True, '关闭强制安全路径成功!', {'prefix': ''})
+
+
 # 设置面板未登录状态
 @blueprint.route('/set_status_code', endpoint='set_status_code', methods=['POST'])
 @panel_login_required

@@ -12,12 +12,32 @@ import os
 import sys
 import re
 import json
+import time
 import threading
 import subprocess
 import multiprocessing
 
 import core.mw as mw
 import thisdb
+
+# 插件子进程并发上限: 每次调用都是一次 Python 解释器启动(约 150~300ms),
+# 首页状态检查、/plugins/run、后台缓存刷新可能同时发起, 不限速会引发 CPU 风暴
+_PLUGIN_RUN_SEM = threading.Semaphore(4)
+
+# 插件子进程超时: 普通调用(状态/信息/检查) 120 秒,
+# 安装/升级/编译等长耗时操作放宽到 30 分钟
+_PLUGIN_RUN_TIMEOUT = 120
+_PLUGIN_RUN_LONG_TIMEOUT = 1800
+_PLUGIN_LONG_FUNCS = set([
+    'install', 'uninstall', 'upgrade', 'update', 'compile',
+    'backup', 'restore', 'download', 'install_pre_inspection',
+])
+# 超过该耗时打印慢调用日志(带插件名/函数/耗时), 便于定位卡住的插件
+_PLUGIN_SLOW_LOG = 3.0
+
+# callback() 会临时修改 sys.path / sys.modules 来加载同名插件脚本,
+# 多线程并发调用可能导入到别的插件的模块, 必须串行
+_PLUGIN_CALLBACK_LOCK = threading.RLock()
 
 class pg_thread(threading.Thread):
 
@@ -26,13 +46,18 @@ class pg_thread(threading.Thread):
         self.name = name
         self.func = func
         self.args = args
-        self.result = self.func(*self.args)
+        self.result = None
+
+    def run(self):
+        # 真正的并发执行点: 原来在 __init__ 里直接调用, 导致"多线程"实际是串行,
+        # 首页刷新插件状态时耗时 = 插件数 x 单次子进程启动时间
+        try:
+            self.result = self.func(*self.args)
+        except Exception:
+            self.result = None
 
     def getResult(self):
-        try:
-            return self.result
-        except Exception:
-            return None
+        return self.result
 
 class plugin(object):
 
@@ -143,8 +168,8 @@ class plugin(object):
 
     def init(self):
         plugin_names = {
-            'openresty': '1.31.1',
-            'php': '74',
+            'openresty': '1.31.9',
+            'php': '82',
             'swap': '1.1',
             'mysql': '5.7',
             'phpmyadmin': '4.4.15',
@@ -683,6 +708,10 @@ class plugin(object):
     def checkStatusMThreadsByCache(self, info):
         try:
             self.__plugin_status_data = thisdb.getOptionByJson(self.__plugin_status_cachekey, default=None)
+            # 缓存不存在时初始化为空字典, 否则下面回写缓存会抛 TypeError,
+            # 导致每次打开首页都要重新启动全部插件的子进程
+            if self.__plugin_status_data is None:
+                self.__plugin_status_data = {}
             threads = []
             ntmp_list = range(len(info))
             for i in ntmp_list:
@@ -954,16 +983,33 @@ class plugin(object):
             env['VIRTUAL_ENV'] = panel_dir
             env['PATH'] = panel_dir + "/bin:" + env.get('PATH', '')
 
+        run_timeout = _PLUGIN_RUN_LONG_TIMEOUT if func in _PLUGIN_LONG_FUNCS else _PLUGIN_RUN_TIMEOUT
+        start_at = time.time()
+        _PLUGIN_RUN_SEM.acquire()
         try:
             p = subprocess.Popen(cmd, cwd=panel_dir,
                                  stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE,
                                  env=env)
-            stdout, stderr = p.communicate()
+            try:
+                stdout, stderr = p.communicate(timeout=run_timeout)
+            except subprocess.TimeoutExpired:
+                # 插件卡死: 杀掉子进程, 避免长期占用工作线程
+                p.kill()
+                stdout, stderr = p.communicate()
+                stderr = (stderr or b'') + \
+                    ('\n插件执行超时(%d秒), 已终止: %s %s' % (run_timeout, name, func)).encode('utf-8')
             data = (stdout.decode('utf-8', 'ignore'),
                     stderr.decode('utf-8', 'ignore'))
         except Exception as e:
             data = ('', str(e))
+        finally:
+            _PLUGIN_RUN_SEM.release()
+
+        # 慢调用日志: 输出到 gunicorn 错误日志, 便于定位是哪个插件的哪个操作卡住
+        cost = time.time() - start_at
+        if cost >= _PLUGIN_SLOW_LOG:
+            print('[plugin][slow] %s %s cost=%.1fs' % (name, func, cost))
 
         # print(data)
         if mw.isDebugMode():
@@ -981,24 +1027,26 @@ class plugin(object):
         if not os.path.exists(package):
             return (False, "插件不存在!")
 
-        # 各插件脚本同名(如 index.py),目标插件目录需置于 sys.path 最前
-        if package in sys.path:
-            sys.path.remove(package)
-        sys.path.insert(0, package)
+        # sys.path / sys.modules 是进程级全局状态, 加锁避免并发请求互相串改
+        with _PLUGIN_CALLBACK_LOCK:
+            # 各插件脚本同名(如 index.py),目标插件目录需置于 sys.path 最前
+            if package in sys.path:
+                sys.path.remove(package)
+            sys.path.insert(0, package)
 
-        # 清除其他插件的同名模块缓存,避免 __import__ 命中错误模块
-        if script in sys.modules:
-            mod_file = getattr(sys.modules[script], '__file__', '') or ''
-            if not mod_file.startswith(package):
-                del sys.modules[script]
+            # 清除其他插件的同名模块缓存,避免 __import__ 命中错误模块
+            if script in sys.modules:
+                mod_file = getattr(sys.modules[script], '__file__', '') or ''
+                if not mod_file.startswith(package):
+                    del sys.modules[script]
 
-        cmd = "__import__('" + script + "')." + func + '(' + args + ')'
-        data = None
-        
-        try:
-            data = eval(cmd)
-        except Exception as e:
-            data = ('', mw.getTracebackInfo())
+            cmd = "__import__('" + script + "')." + func + '(' + args + ')'
+            data = None
+
+            try:
+                data = eval(cmd)
+            except Exception as e:
+                data = ('', mw.getTracebackInfo())
 
         if mw.isDebugMode():
             print('callback:', cmd)

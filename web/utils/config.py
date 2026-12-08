@@ -94,6 +94,12 @@ def _buildGlobalVar():
     data['unauthorized_status'] = getUnauthStatus(code=unauthorized_status)
     data['basic_auth'] = thisdb.getOptionByJson('basic_auth', default={'open':False})
     data['two_step_verification'] = thisdb.getOptionByJson('two_step_verification', default={'open':False})
+    data['single_login'] = thisdb.getOptionByJson('single_login', default={'open':True})
+    data['force_safe_path'] = thisdb.getOptionByJson('force_safe_path', default={'open':False})
+    data['login_expire'] = thisdb.getOption('login_expire', default='604800')
+
+    from admin.safe_path import getPrefix
+    data['safe_prefix'] = getPrefix()
 
     # 服务器时间
     sformat = 'date +"%Y-%m-%d %H:%M:%S %Z %z"'

@@ -19,6 +19,7 @@ from flask import request,g
 
 from admin.common import isLogined
 from admin.user_login_check import panel_login_required
+from admin.login_crypto import getLoginKeyB64
 
 import core.mw as mw
 import thisdb
@@ -41,7 +42,7 @@ def admin_safe_path(path):
     if isLogined():
        return redirect('/')
     if db_path == path:
-        return render_template('%s/login.html' % name)
+        return render_template('%s/login.html' % name, login_key_b64=getLoginKeyB64())
 
     unauthorized_status = thisdb.getOption('unauthorized_status')
     if unauthorized_status == '0':
