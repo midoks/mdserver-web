@@ -2831,14 +2831,8 @@ interact
 
     writeDbSyncStatus({'code': 6, 'msg': '从库重启完成...', 'progress': 100})
     if os.path.exists(SSH_PRIVATE_KEY):
-        try:
-            os.remove(SSH_PRIVATE_KEY)
-        except OSError:
-            pass
-    try:
-        os.remove(cmd_tmp)
-    except OSError:
-        pass
+        mw.deleteFile(SSH_PRIVATE_KEY)
+    mw.deleteFile(cmd_tmp)
     return True
 
 

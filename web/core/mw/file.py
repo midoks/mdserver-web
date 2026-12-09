@@ -287,7 +287,12 @@ def getFileStatsDesc(filename, path=None):
 
 def deleteFile(file):
     if os.path.exists(file):
-        os.remove(file)
+        try:
+            os.remove(file)
+            return True
+        except OSError:
+            return False
+    return False
 
 
 def encodeImage(imgsrc, newsrc):
