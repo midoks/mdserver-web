@@ -112,7 +112,7 @@ class backupTools:
         return mode
 
     # 数据库密码处理
-    def mypass(self, act, root, conf_file):
+    def mypass(self, root, conf_file):
         subprocess.run(["sed", "-i", "_bak", "/user=root/d", conf_file],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         subprocess.run(["sed", "-i", "_bak", "/password=/d", conf_file],
@@ -122,16 +122,14 @@ class backupTools:
         if os.path.exists(conf_file_bak):
             os.unlink(conf_file_bak)
 
-        if act:
-            mycnf = mw.readFile(conf_file)
-            src_dump = "[mysqldump]\n"
-            sub_dump = src_dump + "user=root\npassword=\"{}\"\n".format(root)
-            if not mycnf:
-                return False
-            mycnf = mycnf.replace(src_dump, sub_dump)
-            if len(mycnf) > 100:
-                mw.writeFile(conf_file, mycnf)
-            return True
+        mycnf = mw.readFile(conf_file)
+        src_dump = "[mysqldump]\n"
+        sub_dump = src_dump + "user=root\npassword=\"{}\"\n".format(root)
+        if not mycnf:
+            return False
+        mycnf = mycnf.replace(src_dump, sub_dump)
+        if len(mycnf) > 100:
+            mw.writeFile(conf_file, mycnf)
         return True
 
     def calcName(self, name):
@@ -191,7 +189,7 @@ class backupTools:
             "id=?", (1,)).getField('mysql_root')
 
         my_cnf = self.makeTmpMyConf()
-        self.mypass(True, mysql_root, my_cnf)
+        self.mypass(mysql_root, my_cnf)
         # print(my_cnf)
         
         # print("mysql_root:",mysql_root)
