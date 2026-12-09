@@ -3413,10 +3413,7 @@ def initSlaveStatusSSH(version=''):
             db.query(cmd)
             ssh.close()
             if os.path.exists(SSH_PRIVATE_KEY):
-                try:
-                    os.remove(SSH_PRIVATE_KEY)
-                except OSError:
-                    pass
+                mw.deleteFile(SSH_PRIVATE_KEY)
         except Exception as e:
             return mw.returnJson(False, '[主][' + ip + ']:SSH认证配置连接失败!' + str(e))
     db.query('start '+slave_name)
@@ -3959,10 +3956,7 @@ def doFullSyncUser(version=''):
 
     bak_file = '/tmp/tmp.sql'
     if os.path.exists(bak_file):
-        try:
-            os.remove(bak_file)
-        except OSError:
-            pass
+        mw.deleteFile(bak_file)
 
     writeDbSyncStatus({'code': 0, 'msg': '开始同步...', 'progress': 0})
     dmp_option = ''
@@ -4080,10 +4074,7 @@ def doFullSyncUser(version=''):
     writeDbSyncStatus({'code': 6, 'msg': '总耗时:'+str(int(cos))+'秒,从库重启完成...', 'progress': 100})
 
     if os.path.exists(bak_file):
-        try:
-            os.remove(bak_file)
-        except OSError:
-            pass
+        mw.deleteFile(bak_file)
 
     return True
 
@@ -4223,10 +4214,7 @@ def doFullSyncSSH(version=''):
     
     writeDbSyncStatus({'code': 6, 'msg': '从库重启完成...', 'progress': 100})
 
-    try:
-        os.remove(SSH_PRIVATE_KEY)
-    except OSError:
-        pass
+    mw.deleteFile(SSH_PRIVATE_KEY)
     os.system("rm -rf /tmp/dump.sql")
     return True
 

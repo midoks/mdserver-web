@@ -231,10 +231,7 @@ class backupTools:
         num = len(backups) - int(count)
         if num > 0:
             for backup in backups:
-                try:
-                    os.remove(backup_path + "/" + backup)
-                except OSError:
-                    pass
+                mw.deleteFile(backup_path + "/" + backup)
                 num -= 1
                 print("|---已清理过期文件：" + backup)
                 if num < 1:

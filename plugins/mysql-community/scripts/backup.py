@@ -7,6 +7,8 @@ import sys
 import os
 import time
 import re
+import subprocess
+import tempfile
 
 if sys.platform != 'darwin':
     os.chdir('/www/server/mdserver-web')
@@ -45,6 +47,38 @@ class backupTools:
     def getConf(self, mtype='mysql'):
         path = mw.getServerDir() + '/' + mtype + '/etc/my.cnf'
         return path
+
+    def makeTmpMyConf(self):
+        conf_file = mw.getServerDir() + '/mysql-community/etc/my.cnf'
+        content = mw.readFile(conf_file)
+        with tempfile.NamedTemporaryFile(mode='w+', suffix='.cnf', delete=False) as f:
+            f.write(content)
+            # 确保内容写入磁盘
+            f.flush()
+            f.seek(0)
+            return f.name
+
+    # 数据库密码处理
+    def mypass(self, root, conf_file):
+        subprocess.run(["sed", "-i", "_bak", "/user=root/d", conf_file],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        subprocess.run(["sed", "-i", "_bak", "/password=/d", conf_file],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+        conf_file_bak = conf_file+'_bak'
+        if os.path.exists(conf_file_bak):
+            os.unlink(conf_file_bak)
+
+
+        mycnf = mw.readFile(conf_file)
+        src_dump = "[mysqldump]\n"
+        sub_dump = src_dump + "user=root\npassword=\"{}\"\n".format(root)
+        if not mycnf:
+            return False
+        mycnf = mycnf.replace(src_dump, sub_dump)
+        if len(mycnf) > 100:
+            mw.writeFile(conf_file, mycnf)
+        return True
 
     def recognizeDbMode(self, mtype='mysql'):
         conf = self.getConf(mtype)
@@ -91,33 +125,21 @@ class backupTools:
 
         mysql_root = mw.M('config').dbPos(db_path, db_name).where("id=?", (1,)).getField('mysql_root')
 
-        my_conf_path = db_path + '/etc/my.cnf'
-        mycnf = mw.readFile(my_conf_path)
-        rep = r"\[mysqldump\]\nuser=root"
-        sea = "[mysqldump]\n"
-        subStr = sea + "user=root\npassword=" + mysql_root + "\n"
-        mycnf = mycnf.replace(sea, subStr)
-        if len(mycnf) > 100:
-            mw.writeFile(db_path + '/etc/my.cnf', mycnf)
+        my_cnf = self.makeTmpMyConf()
+        self.mypass(mysql_root, my_cnf)
 
-        option = ''
-        # mode = self.recognizeDbMode('mysql-community')
-        # print(mode)
-        # if mode == 'gtid':
         option = ' --set-gtid-purged=off '
-
-        cmd = db_path + "/bin/mysqldump --defaults-file=" + my_conf_path + " " + option + "  --single-transaction -q --default-character-set=utf8mb4 " + mw.quote(name) + " | gzip > " + mw.quote(filename)
+        cmd = db_path + "/bin/mysqldump --defaults-file=" + my_cnf + " " + option + "  --single-transaction -q --default-character-set=utf8mb4 " + mw.quote(name) + " | gzip > " + mw.quote(filename)
         if table_name != '':
-            cmd = db_path + "/bin/mysqldump --defaults-file=" + my_conf_path + " " + option + "  --single-transaction -q --default-character-set=utf8mb4 " + mw.quote(name) + " " + mw.quote(table_name) + " | gzip > " + mw.quote(filename)
+            cmd = db_path + "/bin/mysqldump --defaults-file=" + my_cnf + " " + option + "  --single-transaction -q --default-character-set=utf8mb4 " + mw.quote(name) + " " + mw.quote(table_name) + " | gzip > " + mw.quote(filename)
         
         # print(cmd)
         os.system(cmd)
         # mw.execShell(cmd)
 
-        mycnf = mw.readFile(db_path + '/etc/my.cnf')
-        mycnf = mycnf.replace(subStr, sea)
-        if len(mycnf) > 100:
-            mw.writeFile(db_path + '/etc/my.cnf', mycnf)
+        # 删除临时配置文件
+        if os.path.exists(my_cnf):
+            os.unlink(my_cnf)
 
         if not os.path.exists(filename):
             endDate = time.strftime('%Y/%m/%d %X', time.localtime())
@@ -141,10 +163,7 @@ class backupTools:
         num = len(backups) - int(count)
         if num > 0:
             for backup in backups:
-                try:
-                    os.remove(backup_path + "/" + backup)
-                except OSError:
-                    pass
+                mw.deleteFile(backup_path + "/" + backup)
                 num -= 1
                 print("|---已清理过期文件：" + backup)
                 if num < 1:

@@ -7,6 +7,8 @@ import sys
 import os
 import re
 import time
+import subprocess
+import tempfile
 
 if sys.platform != 'darwin':
     os.chdir('/www/server/mdserver-web')
@@ -46,6 +48,39 @@ class backupTools:
         r.sort()
         return r
 
+    def makeTmpMyConf(self):
+        conf_file = mw.getServerDir() + '/mariadb/etc/my.cnf'
+        content = mw.readFile(conf_file)
+        with tempfile.NamedTemporaryFile(mode='w+', suffix='.cnf', delete=False) as f:
+            f.write(content)
+            # 确保内容写入磁盘
+            f.flush()
+            f.seek(0)
+            return f.name
+
+    # 数据库密码处理
+    def mypass(self, root, conf_file):
+        subprocess.run(["sed", "-i", "_bak", "/user=root/d", conf_file],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        subprocess.run(["sed", "-i", "_bak", "/password=/d", conf_file],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+        conf_file_bak = conf_file+'_bak'
+        if os.path.exists(conf_file_bak):
+            os.unlink(conf_file_bak)
+
+
+        mycnf = mw.readFile(conf_file)
+        src_dump = "[mysqldump]\n"
+        sub_dump = src_dump + "user=root\npassword=\"{}\"\n".format(root)
+        if not mycnf:
+            return False
+        mycnf = mycnf.replace(src_dump, sub_dump)
+        if len(mycnf) > 100:
+            mw.writeFile(conf_file, mycnf)
+        return True
+
+
     def backupDatabase(self, params, count):
         params_args = params.split("@")
         name = params_args[0]
@@ -81,32 +116,26 @@ class backupTools:
         mysql_root = mw.M('config').dbPos(db_path, db_name).where(
             "id=?", (1,)).getField('mysql_root')
 
-        my_conf_path = db_path + '/etc/my.cnf'
-        content = mw.readFile(my_conf_path)
-        rep = r"\[mysqldump\]\nuser=root"
-        sea = "[mysqldump]\n"
-        subStr = sea + "user=root\npassword=" + mysql_root + "\n"
-        content = content.replace(sea, subStr)
-        if len(content) > 100:
-            mw.writeFile(my_conf_path, content)
+        my_cnf = self.makeTmpMyConf()
+        self.mypass(mysql_root, my_cnf)
 
-        # mw.execShell(db_path + "/bin/mysqldump --defaults-file=" + my_conf_path + " --opt --default-character-set=utf8 " +
+        # mw.execShell(db_path + "/bin/mysqldump --defaults-file=" + my_cnf + " --opt --default-character-set=utf8 " +
         #              name + " | gzip > " + filename)
 
-        # mw.execShell(db_path + "/bin/mysqldump --defaults-file=" + my_conf_path + " --skip-lock-tables --default-character-set=utf8 " +
+        # mw.execShell(db_path + "/bin/mysqldump --defaults-file=" + my_cnf + " --skip-lock-tables --default-character-set=utf8 " +
         #              name + " | gzip > " + filename)
 
-        cmd = db_path + "/bin/mariadb-dump --defaults-file=" + my_conf_path + "  --single-transaction --quick --default-character-set=utf8 " + \
+        cmd = db_path + "/bin/mariadb-dump --defaults-file=" + my_cnf + "  --single-transaction --quick --default-character-set=utf8 " + \
             mw.quote(name) + " | gzip > " + mw.quote(filename)
         if table_name != '':
-            cmd = db_path + "/bin/mariadb-dump --defaults-file=" + my_conf_path + "  --single-transaction --quick --default-character-set=utf8 " + \
+            cmd = db_path + "/bin/mariadb-dump --defaults-file=" + my_cnf + "  --single-transaction --quick --default-character-set=utf8 " + \
             mw.quote(name) + " " + mw.quote(table_name) + " | gzip > " + mw.quote(filename)
+
         mw.execShell(cmd)
 
-        mycnf = mw.readFile(db_path + '/etc/my.cnf')
-        mycnf = mycnf.replace(subStr, sea)
-        if len(mycnf) > 100:
-            mw.writeFile(db_path + '/etc/my.cnf', mycnf)
+        # 删除临时配置文件
+        if os.path.exists(my_cnf):
+            os.unlink(my_cnf)
 
         if not os.path.exists(filename):
             endDate = time.strftime('%Y/%m/%d %X', time.localtime())
@@ -130,10 +159,7 @@ class backupTools:
         num = len(backups) - int(count)
         if num > 0:
             for backup in backups:
-                try:
-                    os.remove(backup_path + "/" + backup)
-                except OSError:
-                    pass
+                mw.deleteFile(backup_path + "/" + backup)
                 num -= 1
                 print("|---已清理过期文件：" + backup)
                 if num < 1:

@@ -8,6 +8,7 @@ import os
 import re
 import time
 import subprocess
+import tempfile
 
 # 按脚本位置定位项目根目录:scripts -> 项目根，避免依赖调用方 cwd
 root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -87,6 +88,17 @@ class backupTools:
         path = mw.getServerDir() + '/' + mtype + '/etc/my.cnf'
         return path
 
+    def makeTmpMyConf(self):
+        conf_file = self.getConf('mysql')
+        content = mw.readFile(conf_file)
+        with tempfile.NamedTemporaryFile(mode='w+', suffix='.cnf', delete=False) as f:
+            f.write(content)
+            # 确保内容写入磁盘
+            f.flush()
+            f.seek(0)
+            return f.name
+
+
     def recognizeDbMode(self, mtype='mysql'):
         conf = self.getConf(mtype)
         con = mw.readFile(conf)
@@ -100,8 +112,7 @@ class backupTools:
         return mode
 
     # 数据库密码处理
-    def mypass(self, act, root):
-        conf_file = self.getConf('mysql')
+    def mypass(self, root, conf_file):
         subprocess.run(["sed", "-i", "_bak", "/user=root/d", conf_file],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         subprocess.run(["sed", "-i", "_bak", "/password=/d", conf_file],
@@ -111,16 +122,14 @@ class backupTools:
         if os.path.exists(conf_file_bak):
             os.unlink(conf_file_bak)
 
-        if act:
-            mycnf = mw.readFile(conf_file)
-            src_dump = "[mysqldump]\n"
-            sub_dump = src_dump + "user=root\npassword=\"{}\"\n".format(root)
-            if not mycnf:
-                return False
-            mycnf = mycnf.replace(src_dump, sub_dump)
-            if len(mycnf) > 100:
-                mw.writeFile(conf_file, mycnf)
-            return True
+        mycnf = mw.readFile(conf_file)
+        src_dump = "[mysqldump]\n"
+        sub_dump = src_dump + "user=root\npassword=\"{}\"\n".format(root)
+        if not mycnf:
+            return False
+        mycnf = mycnf.replace(src_dump, sub_dump)
+        if len(mycnf) > 100:
+            mw.writeFile(conf_file, mycnf)
         return True
 
     def calcName(self, name):
@@ -179,8 +188,10 @@ class backupTools:
         mysql_root = mw.M('config').dbPos(db_path, db_name).where(
             "id=?", (1,)).getField('mysql_root')
 
-        my_cnf = self.getConf('mysql')
-        self.mypass(True, mysql_root)
+        my_cnf = self.makeTmpMyConf()
+        self.mypass(mysql_root, my_cnf)
+        # print(my_cnf)
+        
         # print("mysql_root:",mysql_root)
         # cnf_content = mw.readFile(my_cnf)
         # print(cnf_content)
@@ -196,11 +207,6 @@ class backupTools:
         #     name + " | gzip > " + filename
 
         option = ' --set-gtid-purged=off '
-        # option = ''
-        # mode = self.recognizeDbMode('mysql')
-        # if mode == 'gtid':
-        #     option = ' --set-gtid-purged=off '
-
         # skip-opt 不会lock表
         # --skip-opt --create-options
         cmd = db_path + "/bin/mysqldump --defaults-file=" + my_cnf +" " + option +" --single-transaction -q --default-character-set=utf8mb4 " + \
@@ -212,9 +218,11 @@ class backupTools:
 
         # print(cmd)
         os.system(cmd)
-        # mw.execShell(cmd)
 
-        self.mypass(False, mysql_root)
+        # 删除临时配置文件
+        if os.path.exists(my_cnf):
+            os.unlink(my_cnf)
+
 
         if not os.path.exists(filename):
             endDate = time.strftime('%Y/%m/%d %X', time.localtime())
@@ -237,8 +245,7 @@ class backupTools:
         num = len(backups) - int(count)
         if num > 0:
             for backup in backups:
-                subprocess.run(["rm", "-f", backup_path + "/"+backup],
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                mw.deleteFile(backup_path + "/" + backup)
                 num -= 1
                 print("|---已清理过期文件：" + backup)
                 if num < 1:
