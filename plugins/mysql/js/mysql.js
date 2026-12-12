@@ -2693,28 +2693,6 @@ function getSlaveSSHList(page=1){
     });
 }
 
-function handlerRun(){
-    myPostN('get_slave_sync_cmd', {}, function(data){
-        var rdata = $.parseJSON(data.data);
-        var cmd = rdata['data'];
-        var loadOpen = layer.open({
-            type: 1,
-            title: '手动执行',
-            area: '500px',
-            content:"<form class='bt-form pd20 pb70' id='add_master'>\
-            <div class='line'>"+htmlEncode(cmd)+"</div>\
-            <div class='bt-form-submit-btn'>\
-                <button type='button' class='btn btn-success btn-sm btn-title class-copy-cmd'>复制</button>\
-            </div>\
-          </form>",
-        });
-        copyPass(cmd);
-        $('.class-copy-cmd').click(function(){
-            copyPass(cmd);
-        });
-    });
-}
-
 function initSlaveStatus(){
     myPost('init_slave_status', '', function(data){
         var rdata = $.parseJSON(data.data);
@@ -3258,8 +3236,7 @@ function masterOrSlaveConf(version=''){
                     </div>\
                     <div id="databasePage" class="dataTables_paginate paging_bootstrap page"></div>\
                     <div class="table_toolbar" style="left:0px;">\
-                        <span class="sync btn btn-default btn-sm" onclick="handlerRun()" title="免登录设置后,需要手动执行一下!">手动命令</span>\
-                        <span class="sync btn btn-default btn-sm" onclick="getFullSyncStatus(\'ALL\')" title="全量同步">全量同步</span>\
+                        <!-- <span class="sync btn btn-default btn-sm"></span> -->\
                     </div>\
                 </div>';
 
