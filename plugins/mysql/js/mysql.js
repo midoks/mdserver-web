@@ -952,11 +952,11 @@ function openPhpmyadmin(name,username,password){
     },'json');
 }
 
-function delBackup(filename, name, path){
+function delBackup(path){
     if(typeof(path) == "undefined"){
         path = "";
     }
-    myPost('delete_db_backup',{filename:filename,path:path},function(data){
+    myPost('delete_db_backup',{path:path},function(data){
         var rdata = $.parseJSON(data.data);
         layer.msg(rdata.msg, { icon: rdata.status ? 1 : 2 });
         setTimeout(function(){
@@ -970,45 +970,18 @@ function downloadBackup(file){
 }
 
 function importBackup(file,name){
-    myPost('import_db_backup',{file:file,name:name}, function(data){
-        var rdata = $.parseJSON(data.data);
-        layer.msg(rdata.msg, { icon: rdata.status ? 1 : 2 });
+    layer.confirm('数据库[' + name + ']将被备份文件覆盖，继续吗？', {
+        icon: 3,
+        title: '恢复数据库',
+        btn: ['继续恢复', '取消']
+    }, function(index){
+        layer.close(index);
+        dbImportStart(file, name);
     });
 }
 
-function importBackupProgress(file,name){
-    myPost('import_db_backup_progress',{file:file,name:name}, function(data){
-        var rdata = $.parseJSON(data.data);
-        layer.open({
-            title: "手动导入命令CMD【显示进度】",
-            area: ['600px', '180px'],
-            type:1,
-            closeBtn: 1,
-            shadeClose: false,
-            btn:["复制","取消"],
-            content: '<div class="pd15">\
-                        <div class="divtable">\
-                            <pre class="layui-code">'+htmlEncode(rdata.data)+'</pre>\
-                        </div>\
-                    </div>',
-            success:function(){
-                copyText(rdata.data);
-            },
-            yes:function(){
-                copyText(rdata.data);
-            }
-        });
-    });
-}
-
-function importDbExternal(file,name){
-    myPost('import_db_external',{file:file,name:name}, function(data){
-        layer.msg('执行成功!');
-    });
-}
-
-function importDbExternalProgress(file,name){
-    myPost('import_db_external_progress',{file:file,name:name}, function(data){
+function importBackupCmd(file,name){
+    myPost('import_db_backup_cmd',{file:file,name:name}, function(data){
         var rdata = $.parseJSON(data.data);
         layer.open({
             title: "手动导入命令CMD【显示进度】",
@@ -1072,7 +1045,7 @@ function setLocalImport(db_name){
         });
     }
 
-    function getList(){
+    function getExternalImportList(){
         myPost('get_db_backup_import_list',{}, function(data){
             var rdata = $.parseJSON(data.data);
 
@@ -1086,8 +1059,8 @@ function setLocalImport(db_name){
                         <td><span> ' + htmlEncode(file_list[i]['size']) + '</span></td>\
                         <td><span> ' + htmlEncode(file_list[i]['time']) + '</span></td>\
                         <td style="text-align: right;">\
-                            <a class="btlink" onclick="importDbExternal(\'' + jsEncode(file_list[i]['name']) + '\',\'' +jsEncode(db_name)+ '\')">导入</a> | \
-                            <a class="btlink" onclick="importDbExternalProgress(\'' + jsEncode(file_list[i]['name']) + '\',\'' +jsEncode(db_name)+ '\')">导入进度</a> | \
+                            <a class="btlink" onclick="importBackup(\'' + jsEncode(file_list[i]['file']) + '\',\'' +jsEncode(db_name)+ '\')">恢复</a> | \
+                            <a class="btlink" onclick="importBackupCmd(\'' + jsEncode(file_list[i]['file']) + '\',\'' +jsEncode(db_name)+ '\')">恢复命令</a> | \
                             <a class="btlink del" index="'+i+'">删除</a>\
                         </td>\
                     </tr>';
@@ -1098,10 +1071,10 @@ function setLocalImport(db_name){
 
             $("#import_db_file_list .del").on('click',function(){
                 var index = $(this).attr('index');
-                var filename = file_list[index]["name"];
-                myPost('delete_db_backup',{filename:filename,path:upload_dir},function(){
+                var path = file_list[index]["file"];
+                myPost('delete_db_backup',{path:path},function(){
                     showMsg('执行成功!', function(){
-                        getList();
+                        getExternalImportList();
                     },{icon:1},2000);
                 });
             });
@@ -1117,6 +1090,7 @@ function setLocalImport(db_name){
         content: '<div class="pd15">\
                     <div class="db_list">\
                         <button id="btn_file_upload" class="btn btn-success btn-sm" type="button">从本地上传</button>\
+                        <button id="btn_file_reload" class="btn btn-success btn-sm" type="button">刷新</button>\
                     </div >\
                     <div class="divtable">\
                     <input type="hidden" name="upload_dir" value=""> \
@@ -1145,13 +1119,152 @@ function setLocalImport(db_name){
                 var upload_dir = $('input[name="upload_dir"]').val();
                 uploadDbFiles(upload_dir);
             });
-            getList();
+
+            getExternalImportList();
+            $('#btn_file_reload').click(function(){
+                getExternalImportList();
+            });
+        },
+    });
+}
+
+/* 数据库备份/恢复: 后台执行 + 实时日志 */
+var _dbBkTimer = null;
+
+function dbBackupStart(db_name){
+    myPost('set_db_backup', {name:db_name}, function(data){
+        dbTaskProgress({
+            name: db_name,
+            progressFunc: 'get_db_backup_progress',
+            args: {name:db_name},
+            loadingText: '正在备份数据库文件，请稍候...',
+            doneText: '备份完成',
+            failText: '备份失败，请查看日志',
+            onDone: function(){ setBackupReq(db_name); }
+        });
+    });
+}
+
+function dbImportStart(file, db_name){
+    myPost('set_db_import', {file:file, name:db_name}, function(data){
+        dbTaskProgress({
+            name: db_name,
+            progressFunc: 'get_db_import_progress',
+            args: {name:db_name},
+            loadingText: '正在恢复数据库文件，请稍候...',
+            doneText: '恢复完成',
+            failText: '恢复失败，请查看日志',
+            onDone: function(){ setBackupReq(db_name); }
+        });
+    });
+}
+
+function dbTaskProgress(opt){
+    if (_dbBkTimer){ clearTimeout(_dbBkTimer); _dbBkTimer = null; }
+
+    var style = '<style>' +
+        '.db_bk_box{font-size:13px;color:#333;}' +
+        '.db_bk_head{display:flex;align-items:center;padding:18px 20px 12px;}' +
+        '.db_bk_icon{width:32px;height:32px;margin-right:14px;border:3px solid #e6e6e6;border-top-color:#3cb371;border-radius:50%;animation:db_bk_spin .9s linear infinite;}' +
+        '.db_bk_icon.db_bk_stop{animation:none;border-color:#3cb371;}' +
+        '@keyframes db_bk_spin{to{transform:rotate(360deg);}}' +
+        '.db_bk_title{font-size:15px;margin-bottom:6px;}' +
+        '.db_bk_tip{color:#999;font-size:12px;}' +
+        '.db_bk_info{display:flex;padding:12px 20px;border-top:1px solid #f0f0f0;border-bottom:1px solid #f0f0f0;}' +
+        '.db_bk_info span{margin-right:70px;}' +
+        '.db_bk_info b{font-weight:normal;}' +
+        '.db_bk_console{position:relative;margin:14px 20px 18px;height:350px;overflow:auto;background:#23262c;border-radius:4px;}' +
+        '.db_bk_console pre{background-color:#23262c;border:none;margin:0;padding:14px 16px;color:white;font-size:12px;line-height:1.75;font-family:Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all;}' +
+        '</style>';
+
+    var body = '<div class="db_bk_box">' +
+        '<div class="db_bk_head">' +
+            '<div class="db_bk_icon" id="db_bk_icon"></div>' +
+            '<div>' +
+                '<div class="db_bk_title" id="db_bk_title">' + opt.loadingText + '</div>' +
+                '<div class="db_bk_tip">当前任务为后台执行，可关闭此页面进行其他操作</div>' +
+            '</div>' +
+        '</div>' +
+        '<div class="db_bk_info">' +
+            '<span>数据库：<b id="db_bk_name">' + htmlEncode(opt.name) + '</b></span>' +
+            '<span>大小：<b id="db_bk_size">--</b></span>' +
+            '<span>速度：<b id="db_bk_speed">--</b></span>' +
+        '</div>' +
+        '<div id="db_bk_progress_wrap" style="display:none;margin:14px 20px 0;">' +
+            '<div style="height:10px;background:#eee;border-radius:5px;overflow:hidden;">' +
+                '<div id="db_bk_bar" style="height:10px;width:0;background:#3cb371;transition:width .3s;"></div>' +
+            '</div>' +
+            '<div style="text-align:right;font-size:12px;color:#888;margin-top:4px;" id="db_bk_percent">0%</div>' +
+        '</div>' +
+        '<div class="db_bk_console" id="db_bk_console">' +
+            '<pre id="db_bk_log"></pre>' +
+        '</div>' +
+    '</div>';
+
+    var stopPoll = function(){
+        if (_dbBkTimer){ clearTimeout(_dbBkTimer); _dbBkTimer = null; }
+    };
+
+    layer.open({
+        type: 1,
+        title: false,
+        closeBtn: 1,
+        shadeClose: false,
+        area: ['820px', '560px'],
+        content: style + body,
+        success: function(layero, index){
+            var poll = function(){
+                $.post('/plugins/run', {
+                    name: 'mysql',
+                    func: opt.progressFunc,
+                    args: JSON.stringify(opt.args)
+                }, function(res){
+                    var r = null;
+                    try { r = $.parseJSON(res.data); } catch(e) { r = null; }
+                    if (!res || !res.status || !r || !r.status){
+                        _dbBkTimer = setTimeout(poll, 2000);
+                        return;
+                    }
+                    var d = r.data || {};
+                    if (d.done_size > 0){ $('#db_bk_size').text(toSize(d.done_size)); }
+                    if (d.speed > 0){ $('#db_bk_speed').text(toSize(d.speed) + '/s'); }
+                    if (typeof(d.log) != 'undefined'){ $('#db_bk_log').text(d.log); }
+                    if (typeof(d.percent) != 'undefined'){
+                        $('#db_bk_progress_wrap').show();
+                        $('#db_bk_bar').css('width', d.percent + '%');
+                        $('#db_bk_percent').text(d.percent + '%');
+                    }
+                    var box = document.getElementById('db_bk_console');
+                    if (box){ box.scrollTop = box.scrollHeight; }
+
+                    if (d.state == 'done'){
+                        $('#db_bk_icon').addClass('db_bk_stop');
+                        $('#db_bk_title').text(opt.doneText);
+                        if (!(d.speed > 0)){ $('#db_bk_speed').text('--'); }
+                        if (typeof(opt.onDone) == 'function'){ opt.onDone(); }
+                        return;
+                    }
+                    if (d.state == 'failed'){
+                        $('#db_bk_icon').addClass('db_bk_stop');
+                        $('#db_bk_title').text(opt.failText);
+                        if (!(d.speed > 0)){ $('#db_bk_speed').text('--'); }
+                        return;
+                    }
+                    _dbBkTimer = setTimeout(poll, 1000);
+                }, 'json').fail(function(){
+                    _dbBkTimer = setTimeout(poll, 2000);
+                });
+            };
+            poll();
+        },
+        end: function(){
+            stopPoll();
         },
     });
 }
 
 function setBackup(db_name){
-    var layerIndex = layer.open({
+    layer.open({
         type: 1,
         title: "数据库备份详情",
         area: ['700px', '280px'],
@@ -1181,11 +1294,7 @@ function setBackup(db_name){
         </div>',
         success:function(index){
             $('#btn_backup').click(function(){
-                myPost('set_db_backup',{name:db_name}, function(data){
-                    showMsg('执行成功!', function(){
-                        setBackupReq(db_name);
-                    }, {icon:1}, 2000);
-                });
+                dbBackupStart(db_name);
             });
 
             $('#btn_local_import').click(function(){
@@ -1212,20 +1321,15 @@ function setBackupReq(db_name, obj){
                     <td><span> ' + htmlEncode(rdata.data[i]['size']) + '</span></td>\
                     <td><span> ' + htmlEncode(rdata.data[i]['time']) + '</span></td>\
                     <td style="text-align: right;">\
-                        <a class="btlink" onclick="importBackup(\'' + jsEncode(rdata.data[i]['name']) + '\',\'' +jsEncode(db_name)+ '\')">导入</a> | \
-                        <a class="btlink" onclick="importBackupProgress(\'' + jsEncode(rdata.data[i]['name']) + '\',\'' +jsEncode(db_name)+ '\')">导入进度</a> | \
+                        <a class="btlink" onclick="importBackup(\'' + jsEncode(rdata.data[i]['file']) + '\',\'' +jsEncode(db_name)+ '\')">恢复</a> | \
+                        <a class="btlink" onclick="importBackupCmd(\'' + jsEncode(rdata.data[i]['file']) + '\',\'' +jsEncode(db_name)+ '\')">恢复命令</a> | \
                         <a class="btlink" onclick="downloadBackup(\'' + jsEncode(rdata.data[i]['file']) + '\')">下载</a> | \
-                        <a class="btlink" onclick="delBackup(\'' + jsEncode(rdata.data[i]['name']) + '\',\'' +jsEncode(db_name)+ '\')">删除</a>\
+                        <a class="btlink" onclick="delBackup(\'' + jsEncode(rdata.data[i]['file']) + '\')">删除</a>\
                     </td>\
                 </tr> ';
         }
         $('#database_table tbody').html(tbody);
     });
-}
-
-
-function setBackupPanel(){
-
 }
 
 function dbList(page, search){
