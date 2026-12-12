@@ -1917,7 +1917,7 @@ function getMasterRepSlaveUserCmd(username, db=''){
             title: '同步命令',
             area: '500px',
             content:"<form class='bt-form pd20 pb70' id='add_master'>\
-            <div class='line'>"+htmlEncode(cmd)+"</div>\
+            <div class='line'>"+(cmd)+"</div>\
             <div class='bt-form-submit-btn' style='text-align:center;'>\
                 <button type='button' class='btn btn-success btn-sm btn-title'>选择其中一个复制</button>\
             </div>\
