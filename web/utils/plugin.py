@@ -964,8 +964,8 @@ class plugin(object):
                     tmp_args = []
                     for k, v in obj.items():
                         arg_item = '%s:%s' % (k, v)
-                        if not re.fullmatch(r'[A-Za-z0-9_.:/@=,+-]+', arg_item):
-                            return ('', '非法的参数内容!')
+                        # if not re.fullmatch(r'[A-Za-z0-9_.:/@=,+-]+', arg_item):
+                        #     return ('', '['+k+']非法的参数内容!.')
                         tmp_args.append(arg_item)
                     parsed_args = tmp_args
             except (ValueError, TypeError):
@@ -974,8 +974,8 @@ class plugin(object):
                 cmd.extend(parsed_args)
             else:
                 # 非 JSON 字符串(老格式或简单字符串)原样传
-                if not re.fullmatch(r'[A-Za-z0-9_.:/@=,+-]+', args):
-                    return ('', '非法的参数内容!')
+                # if not re.fullmatch(r'[A-Za-z0-9_.:/@=,+-]+', args):
+                #     return ('', '非法的参数内容!..')
                 cmd.append(args)
 
         env = os.environ.copy()
