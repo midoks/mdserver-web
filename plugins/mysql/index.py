@@ -1115,6 +1115,19 @@ def getDbBackupMetaFile(name):
     return getDbBackupTaskDir() + '/' + name + '.json'
 
 
+# ---------- 全量同步: 与备份共用 logs/db_backup 任务目录 ----------
+def getFullSyncLogFile():
+    return getDbBackupTaskDir() + '/full_sync.log'
+
+
+def getFullSyncProgressFile():
+    return getDbBackupTaskDir() + '/full_sync.progress'
+
+
+def getFullSyncMetaFile():
+    return getDbBackupTaskDir() + '/full_sync.json'
+
+
 def getDbSize(name):
     # 优先通过 information_schema 精确统计(不依赖数据目录位置)
     try:
@@ -3471,13 +3484,6 @@ def trySlaveSyncBugfix(version=''):
     return mw.returnJson(True, '修复成功!')
 
 
-def getSlaveSyncCmd(version=''):
-    root = mw.getPanelDir()
-    cmd = 'cd ' + root + ' && python3 ' + root + \
-        '/plugins/mysql/index.py do_full_sync {"db":"all","sign",""}'
-    return mw.returnJson(True, 'ok', cmd)
-
-
 def initSlaveStatus(version=''):
     if status(version) == 'stop':
         return mw.returnJson(False, 'MySQL未启动', [])
@@ -4108,7 +4114,160 @@ def asyncTmpfile():
 def writeDbSyncStatus(data):
     path = asyncTmpfile()
     mw.writeFile(path, json.dumps(data))
+    # 同步写入百分比文件, 供进度接口读取(与备份进度文件同目录)
+    if 'progress' in data:
+        try:
+            mw.writeFile(getFullSyncProgressFile(), str(int(data['progress'])))
+        except (ValueError, TypeError):
+            pass
     return True
+
+
+def launchFullSyncWorker(db, sign):
+    """启动后台全量同步进程: stdout/stderr 重定向到日志文件, 结束写入完成标记"""
+    log_file = getFullSyncLogFile()
+    progress_file = getFullSyncProgressFile()
+    meta_file = getFullSyncMetaFile()
+
+    start = int(time.time())
+    head = 'Starting full database sync!\n'
+    head += '=' * 60 + '\n'
+    head += '|--database: ' + str(db) + '\n'
+    head += '|--master: ' + (str(sign) if sign else 'default') + '\n'
+    head += '|--start: ' + time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(start)) + '\n'
+    mw.writeFile(log_file, head)
+    mw.writeFile(meta_file, json.dumps({'start': start, 'db': db, 'sign': sign}))
+    mw.writeFile(progress_file, '0')
+    writeDbSyncStatus({'code': 0, 'msg': '开始同步...', 'progress': 0})
+
+    payload = json.dumps({'db': db, 'sign': sign}, separators=(',', ':'))
+    cmd = 'cd %s && . bin/activate && python3 -u %s/index.py do_full_sync %s; echo "__MW_FULL_SYNC_DONE__$?"' % (
+        mw.getPanelDir(), getPluginDir(), mw.quote(payload))
+    log_fd = open(log_file, 'ab')
+    try:
+        subprocess.Popen(['/bin/bash', '-c', cmd], cwd=mw.getPanelDir(),
+                         stdout=log_fd, stderr=subprocess.STDOUT,
+                         start_new_session=True)
+    except Exception as e:
+        log_fd.close()
+        return mw.returnJson(False, '启动同步任务失败: ' + str(e))
+    log_fd.close()
+    return mw.returnJson(True, 'ok', {'start': start})
+
+
+def execFullSync():
+    """前端[执行手动命令]入口: 后台运行 do_full_sync, 与"开始"按钮同流程"""
+    args = mw.getPluginArgs()
+    data = mw.checkPluginArgs(args, ['db', 'sign'])
+    if not data[0]:
+        return data[1]
+    db = args['db']
+    sign = args.get('sign', '')
+    return launchFullSyncWorker(db, sign)
+
+
+def getFullSyncProgress():
+    """全量同步进度查询, 返回与备份/恢复对话框(dbTaskProgress)兼容的数据结构"""
+    args = mw.getPluginArgs()
+    db = args.get('db', '') if isinstance(args, dict) else ''
+    sign = args.get('sign', '') if isinstance(args, dict) else ''
+
+    log_file = getFullSyncLogFile()
+    content = mw.readFile(log_file)
+    if content is None:
+        content = ''
+
+    state = 'running'
+    exit_code = -1
+    done_mark = '__MW_FULL_SYNC_DONE__'
+    pos = content.rfind(done_mark)
+    if pos >= 0:
+        tail = content[pos + len(done_mark):]
+        content = content[:pos]
+        try:
+            exit_code = int(tail.strip().split('\n')[0])
+        except ValueError:
+            exit_code = 1
+
+    # 状态文件: code/msg/progress(doFullSync* 写入)
+    code = 0
+    msg = ''
+    percent = 0
+    status_file = asyncTmpfile()
+    if os.path.exists(status_file):
+        try:
+            tmp = json.loads(mw.readFile(status_file) or '{}')
+            code = tmp.get('code', 0)
+            msg = tmp.get('msg', '')
+            percent = int(tmp.get('progress', 0))
+        except (ValueError, TypeError):
+            pass
+
+    # 百分比文件(writeDbSyncStatus 同步写入, 更及时)
+    try:
+        pv = mw.readFile(getFullSyncProgressFile())
+        if pv is not None and str(pv).strip() != '':
+            percent = int(str(pv).strip())
+    except (ValueError, TypeError):
+        pass
+    percent = max(0, min(100, percent))
+
+    # 最终状态: 完成标记 + 退出码为准, code==6 视为成功
+    if pos >= 0:
+        if exit_code == 0 and code == 6:
+            state = 'done'
+        else:
+            state = 'failed'
+    elif code == 6 and percent >= 100:
+        state = 'done'
+    if state == 'done':
+        percent = 100
+
+    # 元数据
+    start = 0
+    meta_db = db
+    meta_sign = sign
+    meta = mw.readFile(getFullSyncMetaFile())
+    if meta:
+        try:
+            m = json.loads(meta)
+            start = int(m.get('start', 0))
+            meta_db = m.get('db', db)
+            meta_sign = m.get('sign', sign)
+        except (ValueError, TypeError):
+            start = 0
+
+    elapsed = max(1, int(time.time()) - start) if start else 1
+
+    # 中间导出文件大小, 作为"大小/速度"展示
+    done_size = 0
+    for f in ('/tmp/tmp.sql', '/tmp/dump.sql', '/tmp/dump.sql.gz'):
+        if os.path.exists(f):
+            try:
+                sz = os.path.getsize(f)
+                if sz > done_size:
+                    done_size = sz
+            except OSError:
+                pass
+    speed = 0
+    if state == 'running' and done_size > 0 and start:
+        speed = done_size / elapsed
+
+    return mw.returnJson(True, 'ok', {
+        'state': state,
+        'exit': exit_code,
+        'log': content,
+        'msg': msg,
+        'code': code,
+        'percent': percent,
+        'start': start,
+        'db': meta_db,
+        'sign': meta_sign,
+        'done_size': done_size,
+        'speed': speed,
+        'elapsed': elapsed,
+    })
+
 
 def fullSyncCmd():
     time_all_s = time.time()
@@ -4510,12 +4669,8 @@ def fullSync(version=''):
 
     status_file = asyncTmpfile()
     if args['begin'] == '1':
-        payload = json.dumps({"db": args['db'], "sign": sign}, separators=(',', ':'))
-        cmd = 'cd ' + mw.getPanelDir() + ' && python3 ' + getPluginDir() + \
-            '/index.py do_full_sync ' + mw.quote(payload) + ' &'
-        # print(cmd)
-        mw.execShell(cmd)
-        return json.dumps({'code': 0, 'msg': '同步数据中!', 'progress': 0})
+        # 后台执行并将输出重定向到日志文件, 前端通过 get_full_sync_progress 轮询
+        return launchFullSyncWorker(args['db'], sign)
 
     if os.path.exists(status_file):
         c = mw.readFile(status_file)
@@ -4708,8 +4863,6 @@ if __name__ == "__main__":
         print(getSlaveList(version))
     elif func == 'try_slave_sync_bugfix':
         print(trySlaveSyncBugfix(version))
-    elif func == 'get_slave_sync_cmd':
-        print(getSlaveSyncCmd(version))
     elif func == 'get_slave_ssh_list':
         print(getSlaveSSHList(version))
     elif func == 'get_slave_ssh_by_ip':
@@ -4744,6 +4897,10 @@ if __name__ == "__main__":
         print(doFullSync(version))
     elif func == 'full_sync_cmd':
         print(fullSyncCmd())
+    elif func == 'exec_full_sync':
+        print(execFullSync())
+    elif func == 'get_full_sync_progress':
+        print(getFullSyncProgress())
     elif func == 'dump_mysql_data':
         print(dumpMysqlData(version))
     elif func == 'sync_database_repair':
