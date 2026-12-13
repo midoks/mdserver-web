@@ -62,12 +62,13 @@
 			<p onclick="mongoDocStatus();">文档状态</p>
 			<p onclick="mongoStatus();">负载状态</p>
 			<p onclick="mongoReplStatus();">复制状态</p>
+			<p onclick="masterOrSlaveConf($('.plugin_version').attr('version'))">主从配置</p>
 			<p onclick="pluginLogs('mongodb','','run_log');">日志</p>
 			<p onclick="otherFunc();">维护功能</p>
 			<p onclick="mgdbReadme();">相关说明</p>
 		</div>
 		<div class="bt-w-con pd15">
-			<div class="soft-man-con" style="height:455px;overflow: auto;"></div>
+			<div class="soft-man-con" style="height:505px;overflow: auto;"></div>
 		</div>
 	</div>
 </div>
@@ -75,7 +76,7 @@
 <!-- <script type="text/javascript" src="/plugins/file?name=mongodb&f=js/mongodb.js"></script> -->
 <script type="text/javascript">
 //mongodb  start
-resetPluginWinHeight(530);
+resetPluginWinHeight(580);
 resetPluginWinWidth(800);
 $.getScript('/plugins/file?name=mongodb&f=js/mongodb.js', function(){
 	pluginService('mongodb');

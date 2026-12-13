@@ -9,6 +9,9 @@ import re
 import json
 import datetime
 import yaml
+import subprocess
+import tempfile
+import tarfile
 
 web_dir = os.getcwd() + "/web"
 if os.path.exists(web_dir):
@@ -1322,6 +1325,98 @@ def replClose():
     
     return mw.returnJson(True, '关闭副本同步成功!')
 
+def getDbBackupTaskDir():
+    d = mw.getPanelDir() + '/logs/database'
+    if not os.path.isdir(d):
+        try:
+            os.makedirs(d)
+        except OSError:
+            pass
+    return d
+
+
+def getDbBackupLogFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.log'
+
+
+def getDbBackupMetaFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.json'
+
+
+def getDbBackupProgressFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.progress'
+
+
+def getDbBackupFileName(name, start):
+    try:
+        names = sorted(os.listdir(getBackupDir()), reverse=True)
+    except OSError:
+        return ''
+    for filename in names:
+        if not filename.startswith('mongodb_' + name + '_'):
+            continue
+        try:
+            if os.path.getmtime(getBackupDir() + '/' + filename) >= start - 2:
+                return filename
+        except OSError:
+            pass
+    return ''
+
+
+def getDirectorySize(path):
+    total = 0
+    for root, dirs, files in os.walk(path):
+        for filename in files:
+            try:
+                total += os.path.getsize(os.path.join(root, filename))
+            except OSError:
+                pass
+    return total
+
+
+def getDbSize(name):
+    client = None
+    try:
+        client = mongdbClientS()
+        stats = client[name].command('dbStats')
+        return int(stats.get('dataSize', 0) + stats.get('indexSize', 0))
+    except Exception:
+        return 0
+    finally:
+        if client is not None:
+            client.close()
+
+
+def createMongoToolConfig():
+    # Database Tools 的 --config 文件只放密码, 避免密码进入进程参数
+    if getConfAuth() == 'disabled':
+        return ''
+    config = tempfile.NamedTemporaryFile(mode='w+', suffix='.yml', delete=False)
+    config.write(yaml.safe_dump({'password': rootPwd() or ''}))
+    config.close()
+    os.chmod(config.name, 0o600)
+    return config.name
+
+
+def mongoToolAuthArgs(config_file):
+    if not config_file:
+        return []
+    return ['--config=' + config_file, '--username=root',
+            '--authenticationDatabase=admin']
+
+
+def getDbImportLogFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.import.log'
+
+
+def getDbImportMetaFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.import.json'
+
+
+def getDbImportProgressFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.import.progress'
+
+
 def getDbBackupListFunc(dbname=''):
     bkDir = getBackupDir()
     if not os.path.isdir(bkDir):
@@ -1410,16 +1505,182 @@ def deleteDbBackup():
     return mw.returnJson(True, '删除成功!')
 
 def setDbBackup():
+    # 请求模式启动后台任务; worker:1 执行 mongodump、打包并写实时进度
     args = mw.getPluginArgs()
     data = mw.checkPluginArgs(args, ['name'])
     if not data[0]:
         return data[1]
 
-    head = "cd "+mw.getPanelDir()
-    cmd = head +' && . bin/activate &&  python3 plugins/mongodb/scripts/backup.py database ' + mw.quote(args['name']) + ' 3'
-    # print(cmd)
-    os.system(cmd)
-    return mw.returnJson(True, 'ok')
+    name = args['name']
+    is_worker = args.get('worker') == '1'
+    backup_path = getBackupDir()
+    log_file = getDbBackupLogFile(name)
+    progress_file = getDbBackupProgressFile(name)
+
+    if not is_worker:
+        find_name = pSqliteDb('databases').where('name=?', (name,)).getField('name')
+        if not find_name:
+            return mw.returnJson(False, '数据库[' + name + ']不存在!')
+        if os.path.exists(log_file):
+            content = mw.readFile(log_file) or ''
+            if '__MW_BACKUP_DONE__' not in content and \
+                    os.path.getmtime(log_file) > time.time() - 600:
+                return mw.returnJson(False, '数据库[' + name + ']正在备份中, 请稍候!')
+
+        start = int(time.time())
+        head = 'Starting to backup the database!\n'
+        head += '=' * 60 + '\n'
+        head += '|--backup database name: ' + name + '\n'
+        head += '|--start backup: ' + time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(start)) + '\n'
+        head += '|--backup path: ' + backup_path + '\n'
+        mw.writeFile(log_file, head)
+        mw.writeFile(getDbBackupMetaFile(name),
+                     json.dumps({'start': start, 'size': getDbSize(name)}))
+        mw.writeFile(progress_file, '0|0')
+
+        cmd = 'cd %s && . bin/activate && python3 -u plugins/mongodb/index.py set_db_backup name:%s worker:1; echo "__MW_BACKUP_DONE__$?"' % (
+            mw.getPanelDir(), mw.quote(name))
+        log_fd = open(log_file, 'ab')
+        try:
+            subprocess.Popen(['/bin/bash', '-c', cmd], cwd=mw.getPanelDir(),
+                             stdout=log_fd, stderr=subprocess.STDOUT,
+                             start_new_session=True)
+        except Exception as e:
+            log_fd.close()
+            return mw.returnJson(False, '启动备份任务失败: ' + str(e))
+        log_fd.close()
+        return mw.returnJson(True, 'ok', {'start': start})
+
+    start_time = time.time()
+    filename = backup_path + '/mongodb_' + name + '_' + \
+        time.strftime('%Y%m%d_%H%M%S', time.localtime()) + '.tar.gz'
+    total = getDbSize(name)
+    config_file = createMongoToolConfig()
+    dump_root = tempfile.mkdtemp(prefix='.dump_', dir=backup_path)
+    dump_db_dir = dump_root + '/' + name
+
+    try:
+        dump_argv = [mongoToolsBin('mongodump'),
+                     '--host', getConfLocalIp(), '--port', str(getConfPort()),
+                     '--db', name, '--out', dump_root]
+        dump_argv += mongoToolAuthArgs(config_file)
+        proc = subprocess.Popen(dump_argv)
+
+        last_percent = -1
+        while proc.poll() is None:
+            done_size = getDirectorySize(dump_root)
+            percent = 0
+            if total > 0:
+                percent = min(89, int(done_size * 90 / total))
+            if percent != last_percent:
+                last_percent = percent
+                mw.writeFile(progress_file, str(done_size) + '|' + str(percent))
+            time.sleep(0.5)
+        exit_code = proc.wait()
+        if exit_code != 0:
+            raise RuntimeError('mongodump 退出码: ' + str(exit_code))
+
+        source_size = getDirectorySize(dump_db_dir)
+        mw.writeFile(progress_file, str(source_size) + '|90')
+        source_files = []
+        for root, dirs, files in os.walk(dump_db_dir):
+            for source_name in files:
+                source_files.append(os.path.join(root, source_name))
+        source_files.sort()
+
+        processed = 0
+        with tarfile.open(filename, 'w:gz') as tf:
+            if not source_files:
+                mw.writeFile(progress_file, '0|95')
+            for source_file in source_files:
+                tf.add(source_file, arcname=os.path.relpath(source_file, dump_db_dir))
+                processed += os.path.getsize(source_file)
+                percent = 90
+                if source_size > 0:
+                    percent = min(99, 90 + int(processed * 9 / source_size))
+                mw.writeFile(progress_file, str(processed) + '|' + str(percent))
+
+        out_time = time.time() - start_time
+        print('★[' + time.strftime('%Y/%m/%d %X', time.localtime()) + '] database[' + name + ']ok,use[' + str(round(out_time, 2)) + ']s')
+        print('|---name: ' + filename)
+        mw.writeFile(progress_file, str(source_size) + '|100')
+        print('backup done')
+    except Exception as e:
+        print('MongoDB 备份失败: ' + str(e))
+        mw.deleteFile(filename)
+        sys.exit(1)
+    finally:
+        if config_file:
+            mw.deleteFile(config_file)
+        shutil.rmtree(dump_root, ignore_errors=True)
+    return ''
+
+
+def getDbBackupProgress():
+    args = mw.getPluginArgs()
+    data = mw.checkPluginArgs(args, ['name'])
+    if not data[0]:
+        return data[1]
+
+    name = args['name']
+    content = mw.readFile(getDbBackupLogFile(name)) or ''
+    state = 'running'
+    exit_code = -1
+    done_mark = '__MW_BACKUP_DONE__'
+    pos = content.rfind(done_mark)
+    if pos >= 0:
+        tail = content[pos + len(done_mark):]
+        content = content[:pos]
+        try:
+            exit_code = int(tail.strip().split('\n')[0])
+        except ValueError:
+            exit_code = 1
+        state = 'done' if exit_code == 0 else 'failed'
+
+    start = 0
+    size = 0
+    meta = mw.readFile(getDbBackupMetaFile(name))
+    if meta:
+        try:
+            mdata = json.loads(meta)
+            start = int(mdata.get('start', 0))
+            size = int(mdata.get('size', 0))
+        except (ValueError, TypeError):
+            pass
+
+    done_size = 0
+    percent = 0
+    try:
+        value = mw.readFile(getDbBackupProgressFile(name))
+        if value:
+            parts = str(value).strip().split('|')
+            if parts[0].isdigit():
+                done_size = int(parts[0])
+            if len(parts) > 1 and parts[1].isdigit():
+                percent = int(parts[1])
+            elif len(parts) == 1:
+                percent = done_size
+                done_size = 0
+    except (ValueError, TypeError):
+        pass
+
+    file_name = getDbBackupFileName(name, start) if start else ''
+    if done_size == 0 and file_name:
+        try:
+            done_size = os.path.getsize(getBackupDir() + '/' + file_name)
+        except OSError:
+            pass
+    elapsed = max(1, int(time.time()) - start) if start else 1
+    speed = done_size / elapsed if state == 'running' else 0
+    if state == 'done':
+        percent = 100
+    percent = max(0, min(100, percent))
+
+    return mw.returnJson(True, 'ok', {
+        'state': state, 'exit': exit_code, 'log': content,
+        'size': size, 'done_size': done_size, 'speed': speed,
+        'elapsed': elapsed, 'file': file_name, 'percent': percent,
+    })
 
 
 def getListBson(dbname=''):
@@ -1612,64 +1873,275 @@ def importDbBackup():
 
     return mw.returnJson(True, 'ok')
 
+def resolveMongoImportFile(file):
+    candidates = [file]
+    if not os.path.isabs(file):
+        candidates.append(getBackupDir() + '/' + file)
+        candidates.append(getImportDir() + '/' + file)
+    for path in candidates:
+        if path and os.path.isfile(path):
+            return os.path.abspath(path)
+    return ''
+
+
+def safeExtractMongoArchive(file_path, dest_dir):
+    # 只解出普通文件和目录, 阻止路径穿越及链接覆盖
+    lower = file_path.lower()
+    dest_real = os.path.realpath(dest_dir)
+
+    def targetPath(member_name):
+        target = os.path.realpath(os.path.join(dest_dir, member_name))
+        if target != dest_real and not target.startswith(dest_real + os.sep):
+            raise ValueError('压缩包包含非法路径: ' + member_name)
+        return target
+
+    if lower.endswith('.zip'):
+        import zipfile
+        with zipfile.ZipFile(file_path) as zf:
+            for member in zf.infolist():
+                target = targetPath(member.filename)
+                if member.is_dir():
+                    os.makedirs(target, exist_ok=True)
+                    continue
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with zf.open(member) as src, open(target, 'wb') as dst:
+                    shutil.copyfileobj(src, dst, 512 * 1024)
+        return
+
+    if lower.endswith('.tar.gz') or lower.endswith('.tgz'):
+        with tarfile.open(file_path, 'r:gz') as tf:
+            for member in tf.getmembers():
+                target = targetPath(member.name)
+                if member.isdir():
+                    os.makedirs(target, exist_ok=True)
+                    continue
+                if not member.isfile():
+                    raise ValueError('压缩包包含不支持的链接或设备文件: ' + member.name)
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                src = tf.extractfile(member)
+                with open(target, 'wb') as dst:
+                    shutil.copyfileobj(src, dst, 512 * 1024)
+        return
+
+    raise ValueError('仅支持 mongodump 的 tar.gz/tgz/zip 备份包')
+
+
+def prepareMongoRestore(file_path, name):
+    extract_dir = tempfile.mkdtemp(prefix='.restore_', dir=getDbBackupTaskDir())
+    try:
+        safeExtractMongoArchive(file_path, extract_dir)
+        db_dir = os.path.join(extract_dir, name)
+        if not os.path.isdir(db_dir):
+            entries = os.listdir(extract_dir)
+            dirs = [x for x in entries if os.path.isdir(os.path.join(extract_dir, x))]
+            # 兼容标准 mongodump 单目录包和旧版仅包含 BSON 文件的包
+            if len(entries) == 1 and len(dirs) == 1:
+                os.rename(os.path.join(extract_dir, dirs[0]), db_dir)
+            else:
+                os.makedirs(db_dir, exist_ok=True)
+                for entry in entries:
+                    shutil.move(os.path.join(extract_dir, entry),
+                                os.path.join(db_dir, entry))
+
+        bson_files = []
+        for root, dirs, files in os.walk(db_dir):
+            for filename in files:
+                if filename.endswith('.bson'):
+                    bson_files.append(os.path.join(root, filename))
+        if not bson_files:
+            raise ValueError('备份包中未找到 BSON 数据文件')
+        return extract_dir, sorted(bson_files)
+    except Exception:
+        shutil.rmtree(extract_dir, ignore_errors=True)
+        raise
+
+
+def importDbBackupCmd():
+    args = mw.getPluginArgs()
+    data = mw.checkPluginArgs(args, ['file', 'name'])
+    if not data[0]:
+        return data[1]
+    payload = json.dumps({'file': args['file'], 'name': args['name']},
+                         separators=(',', ':'))
+    cmd = 'cd %s && . bin/activate && python3 plugins/mongodb/index.py import_db_backup_progress_bar %s' % (
+        mw.getPanelDir(), mw.quote(payload))
+    return mw.returnJson(True, 'ok', cmd)
+
+
 def importDbBackupProgress():
+    return importDbBackupCmd()
+
+
+def setDbImport():
     args = mw.getPluginArgs()
     data = mw.checkPluginArgs(args, ['file', 'name'])
     if not data[0]:
         return data[1]
 
-    file = args['file']
     name = args['name']
+    source_file = resolveMongoImportFile(args['file'])
+    if not source_file:
+        return mw.returnJson(False, '备份文件不存在: ' + args['file'])
+    lower = source_file.lower()
+    if not (lower.endswith('.tar.gz') or lower.endswith('.tgz') or lower.endswith('.zip')):
+        return mw.returnJson(False, '仅支持 tar.gz/tgz/zip 格式的 mongodump 备份包')
 
-    cmd = 'cd '+mw.getServerDir()+'/mdserver-web && . bin/activate && '
-    cmd += 'python3 '+mw.getServerDir()+'/mdserver-web/plugins/mongodb/index.py import_db_backup_progress_bar ' + mw.quote('{"file":"'+file+'","name":"'+name+'"}')
-    return mw.returnJson(True, 'ok',cmd)
-    # return mw.returnJson(True, 'ok')
+    log_file = getDbImportLogFile(name)
+    progress_file = getDbImportProgressFile(name)
+    if os.path.exists(log_file):
+        content = mw.readFile(log_file) or ''
+        if '__MW_IMPORT_DONE__' not in content and \
+                os.path.getmtime(log_file) > time.time() - 600:
+            return mw.returnJson(False, '数据库[' + name + ']正在恢复中, 请稍候!')
+
+    start = int(time.time())
+    head = 'Starting to restore the database!\n'
+    head += '=' * 60 + '\n'
+    head += '|--restore database: ' + name + '\n'
+    head += '|--source file: ' + source_file + '\n'
+    head += '|--start time: ' + time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(start)) + '\n'
+    mw.writeFile(log_file, head)
+    mw.writeFile(getDbImportMetaFile(name), json.dumps({
+        'start': start, 'size': os.path.getsize(source_file), 'file': source_file,
+    }))
+    mw.writeFile(progress_file, '0|0')
+
+    payload = json.dumps({'file': source_file, 'name': name}, separators=(',', ':'))
+    cmd = 'cd %s && . bin/activate && python3 -u plugins/mongodb/index.py import_db_backup_progress_bar %s; echo "__MW_IMPORT_DONE__$?"' % (
+        mw.getPanelDir(), mw.quote(payload))
+    log_fd = open(log_file, 'ab')
+    try:
+        subprocess.Popen(['/bin/bash', '-c', cmd], cwd=mw.getPanelDir(),
+                         stdout=log_fd, stderr=subprocess.STDOUT,
+                         start_new_session=True)
+    except Exception as e:
+        log_fd.close()
+        return mw.returnJson(False, '启动恢复任务失败: ' + str(e))
+    log_fd.close()
+    return mw.returnJson(True, 'ok', {'start': start})
+
+
+def getDbImportProgress():
+    args = mw.getPluginArgs()
+    data = mw.checkPluginArgs(args, ['name'])
+    if not data[0]:
+        return data[1]
+
+    name = args['name']
+    content = mw.readFile(getDbImportLogFile(name)) or ''
+    state = 'running'
+    exit_code = -1
+    done_mark = '__MW_IMPORT_DONE__'
+    pos = content.rfind(done_mark)
+    if pos >= 0:
+        tail = content[pos + len(done_mark):]
+        content = content[:pos]
+        try:
+            exit_code = int(tail.strip().split('\n')[0])
+        except ValueError:
+            exit_code = 1
+        state = 'done' if exit_code == 0 else 'failed'
+
+    start = 0
+    size = 0
+    file_name = ''
+    meta = mw.readFile(getDbImportMetaFile(name))
+    if meta:
+        try:
+            mdata = json.loads(meta)
+            start = int(mdata.get('start', 0))
+            size = int(mdata.get('size', 0))
+            file_name = str(mdata.get('file', ''))
+        except (ValueError, TypeError):
+            pass
+
+    done_size = 0
+    percent = 0
+    try:
+        value = mw.readFile(getDbImportProgressFile(name))
+        if value:
+            parts = str(value).strip().split('|')
+            if parts[0].isdigit():
+                done_size = int(parts[0])
+            if len(parts) > 1 and parts[1].isdigit():
+                percent = int(parts[1])
+            elif len(parts) == 1:
+                percent = done_size
+                done_size = 0
+    except (ValueError, TypeError):
+        pass
+
+    elapsed = max(1, int(time.time()) - start) if start else 1
+    speed = done_size / elapsed if state == 'running' else 0
+    if state == 'done':
+        percent = 100
+        done_size = size
+    percent = max(0, min(100, percent))
+    return mw.returnJson(True, 'ok', {
+        'state': state, 'exit': exit_code, 'log': content,
+        'size': size, 'done_size': done_size, 'speed': speed,
+        'elapsed': elapsed, 'file': file_name, 'percent': percent,
+    })
+
 
 def importDbBackupProgressBar():
     args = mw.getPluginArgs()
     data = mw.checkPluginArgs(args, ['file', 'name'])
     if not data[0]:
-        return data[1]
+        print(data[1])
+        sys.exit(1)
 
-    file = args['file']
     name = args['name']
+    source_file = resolveMongoImportFile(args['file'])
+    if not source_file:
+        print('备份文件不存在: ' + args['file'])
+        sys.exit(1)
 
-    import_dir = mw.getFatherDir() + '/backup/database/mongodb/'
-    port = getConfPort()
+    extract_dir = ''
+    config_file = ''
+    try:
+        extract_dir, bson_files = prepareMongoRestore(source_file, name)
+        sizes = {path: os.path.getsize(path) for path in bson_files}
+        total = sum(sizes.values())
+        meta_text = mw.readFile(getDbImportMetaFile(name))
+        if meta_text:
+            try:
+                meta = json.loads(meta_text)
+                meta['size'] = total
+                mw.writeFile(getDbImportMetaFile(name), json.dumps(meta))
+            except (ValueError, TypeError):
+                pass
 
-    file_path = import_dir + file
-    if not os.path.exists(file_path):
-        return mw.returnJson(False, '文件突然消失?')
+        config_file = createMongoToolConfig()
+        processed = 0
+        progress_file = getDbImportProgressFile(name)
+        for bson_file in bson_files:
+            collection = os.path.basename(bson_file)[:-5]
+            print('|--- restoring collection: ' + collection)
+            restore_argv = [mongoToolsBin('mongorestore'),
+                            '--host', getConfLocalIp(), '--port', str(getConfPort()),
+                            '--db', name, '--collection', collection,
+                            '--dir', bson_file]
+            restore_argv += mongoToolAuthArgs(config_file)
+            result = subprocess.run(restore_argv)
+            if result.returncode != 0:
+                raise RuntimeError('集合[' + collection + ']恢复失败, 退出码: ' + str(result.returncode))
+            processed += sizes[bson_file]
+            percent = min(99, int(processed * 100 / total)) if total > 0 else 99
+            mw.writeFile(progress_file, str(processed) + '|' + str(percent))
 
-    exts = ['sql', 'gz', 'zip']
-    ext = mw.getFileSuffix(file)
-    if ext not in exts:
-        return mw.returnJson(False, '导入数据库格式不对!')
-
-    file_dir = import_dir+name
-    if not os.path.exists(file_dir):
-        mw.execShell("mkdir -p "+mw.quote(file_dir))
-
-    auth = getConfAuth()
-    mg_root = pSqliteDb('config').where('id=?', (1,)).getField('mg_root')
-    uoption = ''
-    if auth != 'disabled':
-        uoption =' --authenticationDatabase admin -u root -p '+mw.quote(mg_root)
-
-    file_tgz = import_dir+file
-    if os.path.exists(file_tgz):
-        cmd = 'cd ' + mw.quote(file_dir) + ' && tar -xzvf ' + mw.quote(file_tgz) + " -C " + mw.quote(file_dir)
-        mw.execShell(cmd)
-        bson_list = getListBsonByDatabase(name)
-        for x in bson_list:
-            # mehotd 1
-            cmd = mongoToolsBin('mongorestore') + " "+uoption+" --port "+str(port)+" --dir "+mw.quote(file_dir + '/' + x)
-            os.system(cmd)
-
-    if os.path.exists(file_dir):
-        shutil.rmtree(file_dir, ignore_errors=True)
-    return ""
+        mw.writeFile(progress_file, str(total) + '|100')
+        print('|---restore database[' + name + '] from ' + source_file + ' success')
+        print('import done')
+    except Exception as e:
+        print('MongoDB 恢复失败: ' + str(e))
+        sys.exit(1)
+    finally:
+        if config_file:
+            mw.deleteFile(config_file)
+        if extract_dir:
+            shutil.rmtree(extract_dir, ignore_errors=True)
+    return ''
 
 def testData():
     '''
@@ -2051,6 +2523,8 @@ if __name__ == "__main__":
         print(deleteDbBackup())
     elif func == 'set_db_backup':
         print(setDbBackup())
+    elif func == 'get_db_backup_progress':
+        print(getDbBackupProgress())
     elif func == 'import_db_external':
         print(importDbExternal())
     elif func == 'import_db_external_progress':
@@ -2063,6 +2537,12 @@ if __name__ == "__main__":
         print(importDbBackupProgress())
     elif func == 'import_db_backup_progress_bar':
         print(importDbBackupProgressBar())
+    elif func == 'set_db_import':
+        print(setDbImport())
+    elif func == 'get_db_import_progress':
+        print(getDbImportProgress())
+    elif func == 'import_db_backup_cmd':
+        print(importDbBackupCmd())
     elif func == 'run_log':
         print(runLog())
     elif func == 'test':

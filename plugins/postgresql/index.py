@@ -7,6 +7,8 @@ import time
 import subprocess
 import re
 import json
+import tempfile
+import gzip
 
 # python3 plugins/postgresql/index.py start 14.4
 # python3 plugins/postgresql/index.py run_info 14.4
@@ -1049,6 +1051,91 @@ def setUserPwd(version=''):
         return mw.returnJson(False, mw.getInfo('修改数据库[{1}]密码失败[{2}]!', (name, str(ex),)))
 
 
+def getDbBackupTaskDir():
+    d = mw.getPanelDir() + '/logs/database'
+    if not os.path.isdir(d):
+        try:
+            os.makedirs(d)
+        except OSError:
+            pass
+    return d
+
+
+def getDbBackupLogFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.log'
+
+
+def getDbBackupMetaFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.json'
+
+
+def getDbBackupProgressFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.progress'
+
+
+def getDbBackupFileName(name, start):
+    bk_dir = getBackupDir()
+    try:
+        names = sorted(os.listdir(bk_dir), reverse=True)
+    except OSError:
+        return ''
+    for f in names:
+        if not f.startswith('db_' + name + '_'):
+            continue
+        try:
+            if os.path.getmtime(bk_dir + '/' + f) >= start - 2:
+                return f
+        except OSError:
+            pass
+    return ''
+
+
+def getDbSize(name):
+    # pg_database_size 返回未压缩大小, 用于估算 pg_dump 写入进度
+    psql = getServerDir() + '/bin/psql'
+    if not os.path.exists(psql):
+        psql = 'psql'
+    env = os.environ.copy()
+    env['PGPASSWORD'] = rootPwd() or ''
+    try:
+        proc = subprocess.run([
+            psql, '-U', 'postgres', '-h', '/tmp', '-d', name,
+            '-p', getPgPort(), '-At', '--no-password', '-c',
+            'SELECT pg_database_size(current_database())'
+        ], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, text=True)
+        if proc.returncode == 0:
+            out = (proc.stdout or '').strip().split('\n')[-1].strip()
+            if out.isdigit():
+                return int(out)
+    except Exception:
+        pass
+    return 0
+
+
+def getDbImportLogFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.import.log'
+
+
+def getDbImportMetaFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.import.json'
+
+
+def getDbImportProgressFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.import.progress'
+
+
+def getFullSyncLogFile():
+    return getDbBackupTaskDir() + '/full_sync.log'
+
+
+def getFullSyncProgressFile():
+    return getDbBackupTaskDir() + '/full_sync.progress'
+
+
+def getFullSyncMetaFile():
+    return getDbBackupTaskDir() + '/full_sync.json'
+
+
 def getDbBackupListFunc(dbname=''):
     bkDir = getBackupDir()
     blist = os.listdir(bkDir)
@@ -1355,58 +1442,312 @@ def importDbExternalProgressBar():
         os.remove(import_sql)
     return ""
 
-def importDbBackupProgress():
-    if isSlaveDb():
-        return mw.returnJson(False, 'slave','PG从库不能导入')
+def resolveDbImportFile(file):
+    # 同时兼容备份列表的完整路径、备份目录文件名和外部导入目录文件名
+    candidates = [file]
+    if not os.path.isabs(file):
+        candidates.append(getBackupDir() + '/' + file)
+        candidates.append(getImportDir() + '/' + file)
+    for path in candidates:
+        if path and os.path.isfile(path):
+            return os.path.abspath(path)
+    return ''
 
+
+def prepareDbImportSql(file_path):
+    # 返回 (SQL路径, 是否临时文件); 压缩包只读取其中的 .sql, 不执行解压目录穿越
+    lower = file_path.lower()
+    if lower.endswith('.sql'):
+        return file_path, False
+
+    tmp = tempfile.NamedTemporaryFile(
+        suffix='.sql', dir=getDbBackupTaskDir(), delete=False)
+    tmp_path = tmp.name
+    tmp.close()
+    try:
+        if lower.endswith('.gz') and not lower.endswith('.tar.gz'):
+            with gzip.open(file_path, 'rb') as src, open(tmp_path, 'wb') as dst:
+                while True:
+                    chunk = src.read(512 * 1024)
+                    if not chunk:
+                        break
+                    dst.write(chunk)
+            return tmp_path, True
+
+        if lower.endswith('.zip'):
+            import zipfile
+            with zipfile.ZipFile(file_path) as zf:
+                members = [m for m in zf.infolist()
+                           if not m.is_dir() and m.filename.lower().endswith('.sql')]
+                if not members:
+                    raise ValueError('ZIP 中未找到 SQL 文件')
+                with zf.open(members[0]) as src, open(tmp_path, 'wb') as dst:
+                    while True:
+                        chunk = src.read(512 * 1024)
+                        if not chunk:
+                            break
+                        dst.write(chunk)
+            return tmp_path, True
+
+        if lower.endswith('.tar.gz') or lower.endswith('.tgz'):
+            import tarfile
+            with tarfile.open(file_path, 'r:gz') as tf:
+                members = [m for m in tf.getmembers()
+                           if m.isfile() and m.name.lower().endswith('.sql')]
+                if not members:
+                    raise ValueError('压缩包中未找到 SQL 文件')
+                src = tf.extractfile(members[0])
+                with open(tmp_path, 'wb') as dst:
+                    while True:
+                        chunk = src.read(512 * 1024)
+                        if not chunk:
+                            break
+                        dst.write(chunk)
+            return tmp_path, True
+    except Exception:
+        mw.deleteFile(tmp_path)
+        raise
+
+    mw.deleteFile(tmp_path)
+    return '', False
+
+
+def importDbBackupCmd():
+    # 通用手动恢复命令, 与后台任务一样支持 SQL 及常见压缩格式
+    args = mw.getPluginArgs()
+    data = mw.checkPluginArgs(args, ['file', 'name'])
+    if not data[0]:
+        return data[1]
+    payload = json.dumps({'file': args['file'], 'name': args['name']},
+                         separators=(',', ':'))
+    cmd = 'cd %s && . bin/activate && python3 plugins/postgresql/index.py import_db_backup_progress_bar %s' % (
+        mw.getPanelDir(), mw.quote(payload))
+    return mw.returnJson(True, 'ok', cmd)
+
+
+def importDbBackupProgress():
+    # 兼容旧入口
+    return importDbBackupCmd()
+
+
+def setDbImport():
+    if isSlaveDb():
+        return mw.returnJson(False, 'PG从库不能导入')
     args = mw.getPluginArgs()
     data = mw.checkPluginArgs(args, ['file', 'name'])
     if not data[0]:
         return data[1]
 
-    file = args['file']
     name = args['name']
+    source_file = resolveDbImportFile(args['file'])
+    if not source_file:
+        return mw.returnJson(False, '备份文件不存在: ' + args['file'])
 
-    cmd = 'cd ' + mw.getPanelDir() + ' && . bin/activate && '
-    cmd += 'python3 plugins/postgresql/index.py import_db_backup_progress_bar ' + mw.quote(json.dumps({'file': file, 'name': name}))
-    return mw.returnJson(True, 'ok', cmd)
+    log_file = getDbImportLogFile(name)
+    progress_file = getDbImportProgressFile(name)
+    if os.path.exists(log_file):
+        content = mw.readFile(log_file) or ''
+        if '__MW_IMPORT_DONE__' not in content and \
+                os.path.getmtime(log_file) > time.time() - 600:
+            return mw.returnJson(False, '数据库[' + name + ']正在恢复中, 请稍候!')
+
+    try:
+        sql_file, cleanup = prepareDbImportSql(source_file)
+    except Exception as e:
+        return mw.returnJson(False, '解析备份文件失败: ' + str(e))
+    if not sql_file or not os.path.exists(sql_file):
+        return mw.returnJson(False, '不支持的备份格式, 仅支持 sql/sql.gz/zip/tar.gz/tgz')
+
+    total = os.path.getsize(sql_file)
+    start = int(time.time())
+    head = 'Starting to restore the database!\n'
+    head += '=' * 60 + '\n'
+    head += '|--restore database: ' + name + '\n'
+    head += '|--source file: ' + source_file + '\n'
+    head += '|--start time: ' + time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(start)) + '\n'
+    mw.writeFile(log_file, head)
+    mw.writeFile(getDbImportMetaFile(name), json.dumps({
+        'start': start, 'size': total, 'file': source_file,
+        'sql_file': sql_file, 'cleanup': cleanup,
+    }))
+    mw.writeFile(progress_file, '0|0')
+
+    payload = json.dumps({'file': sql_file, 'name': name}, separators=(',', ':'))
+    cmd = 'cd %s && . bin/activate && python3 -u plugins/postgresql/index.py import_db_backup_progress_bar %s; echo "__MW_IMPORT_DONE__$?"' % (
+        mw.getPanelDir(), mw.quote(payload))
+    log_fd = open(log_file, 'ab')
+    try:
+        subprocess.Popen(['/bin/bash', '-c', cmd], cwd=mw.getPanelDir(),
+                         stdout=log_fd, stderr=subprocess.STDOUT,
+                         start_new_session=True)
+    except Exception as e:
+        log_fd.close()
+        if cleanup:
+            mw.deleteFile(sql_file)
+        return mw.returnJson(False, '启动恢复任务失败: ' + str(e))
+    log_fd.close()
+    return mw.returnJson(True, 'ok', {'start': start})
+
+
+def getDbImportProgress():
+    args = mw.getPluginArgs()
+    data = mw.checkPluginArgs(args, ['name'])
+    if not data[0]:
+        return data[1]
+
+    name = args['name']
+    content = mw.readFile(getDbImportLogFile(name)) or ''
+    state = 'running'
+    exit_code = -1
+    done_mark = '__MW_IMPORT_DONE__'
+    pos = content.rfind(done_mark)
+    if pos >= 0:
+        tail = content[pos + len(done_mark):]
+        content = content[:pos]
+        try:
+            exit_code = int(tail.strip().split('\n')[0])
+        except ValueError:
+            exit_code = 1
+        state = 'done' if exit_code == 0 else 'failed'
+
+    start = 0
+    size = 0
+    file_name = ''
+    meta = mw.readFile(getDbImportMetaFile(name))
+    if meta:
+        try:
+            mdata = json.loads(meta)
+            start = int(mdata.get('start', 0))
+            size = int(mdata.get('size', 0))
+            file_name = str(mdata.get('file', ''))
+        except (ValueError, TypeError):
+            pass
+
+    done_size = 0
+    percent = 0
+    try:
+        pv = mw.readFile(getDbImportProgressFile(name))
+        if pv:
+            parts = str(pv).strip().split('|')
+            if parts[0].isdigit():
+                done_size = int(parts[0])
+            if len(parts) > 1 and parts[1].isdigit():
+                percent = int(parts[1])
+            elif len(parts) == 1:
+                percent = done_size
+                done_size = 0
+    except (ValueError, TypeError):
+        pass
+
+    elapsed = max(1, int(time.time()) - start) if start else 1
+    speed = done_size / elapsed if state == 'running' else 0
+    if state == 'done':
+        percent = 100
+        done_size = size
+    percent = max(0, min(100, percent))
+    return mw.returnJson(True, 'ok', {
+        'state': state, 'exit': exit_code, 'log': content,
+        'size': size, 'done_size': done_size, 'speed': speed,
+        'elapsed': elapsed, 'file': file_name, 'percent': percent,
+    })
 
 
 def importDbBackupProgressBar():
     if isSlaveDb():
-        print("PG从库不能导入!")
-        return
+        print('PG从库不能导入!')
+        sys.exit(1)
     args = mw.getPluginArgs()
     data = mw.checkPluginArgs(args, ['file', 'name'])
     if not data[0]:
-        return data[1]
+        print(data[1])
+        sys.exit(1)
 
-    file = args['file']
     name = args['name']
+    source_file = resolveDbImportFile(args['file'])
+    if not source_file:
+        print('备份文件不存在: ' + args['file'])
+        sys.exit(1)
 
-    bk_path_upload = getBackupDir()
-    file_path = os.path.join(bk_path_upload, file)
-    if not os.path.exists(file_path):
-        return '备份文件不存在'
+    try:
+        sql_file, cleanup = prepareDbImportSql(source_file)
+    except Exception as e:
+        print('解析备份文件失败: ' + str(e))
+        sys.exit(1)
+    if not sql_file:
+        print('不支持的备份格式')
+        sys.exit(1)
 
-    file_path_sql = file_path.replace('.gz', '')
-    if not os.path.exists(file_path_sql):
-        cmd = 'cd ' + bk_path_upload + ' && gzip -dk ' + mw.quote(file)
-        mw.execShell(cmd)
+    # setDbImport 已解压时, 从元数据恢复临时文件清理标记
+    meta_text = mw.readFile(getDbImportMetaFile(name))
+    if meta_text:
+        try:
+            meta = json.loads(meta_text)
+            if meta.get('sql_file') == sql_file:
+                cleanup = bool(meta.get('cleanup'))
+                source_file = str(meta.get('file', source_file))
+        except (ValueError, TypeError):
+            pass
 
-    port = getPgPort()
+    total = os.path.getsize(sql_file)
     psql = getServerDir() + '/bin/psql'
     if not os.path.exists(psql):
         psql = 'psql'
+    env = os.environ.copy()
+    env['PGPASSWORD'] = rootPwd() or ''
+    psql_argv = [psql, '-U', 'postgres', '-h', '/tmp', '-d', name,
+                 '-p', getPgPort(), '-q', '--no-password']
 
-    # 统一用 _psqlBase, macOS 原分支连 -U postgres 都没带才会出现 "Password for user midoks:"
-    cmd = 'pv -t -p {} | {}'.format(mw.quote(file_path_sql), _psqlBase(psql, name, port))
+    err_file = tempfile.NamedTemporaryFile(delete=False)
+    err_file.close()
+    try:
+        proc = subprocess.Popen(psql_argv, stdin=subprocess.PIPE,
+                                stderr=open(err_file.name, 'wb'), env=env)
+    except Exception as e:
+        print('启动 psql 失败: ' + str(e))
+        mw.deleteFile(err_file.name)
+        if cleanup:
+            mw.deleteFile(sql_file)
+        sys.exit(1)
 
-    print(cmd)
-    os.system(cmd)
+    progress_file = getDbImportProgressFile(name)
+    mw.writeFile(progress_file, '0|0')
+    read = 0
+    last_percent = -1
+    try:
+        with open(sql_file, 'rb') as f:
+            while True:
+                chunk = f.read(512 * 1024)
+                if not chunk:
+                    break
+                proc.stdin.write(chunk)
+                read += len(chunk)
+                if total > 0:
+                    percent = min(99, int(read * 100 / total))
+                    if percent != last_percent:
+                        last_percent = percent
+                        mw.writeFile(progress_file, str(read) + '|' + str(percent))
+        proc.stdin.close()
+    except BrokenPipeError:
+        print('psql 进程提前关闭, 导入中断')
+    except Exception as e:
+        print('写入 SQL 失败: ' + str(e))
+        try:
+            proc.stdin.close()
+        except Exception:
+            pass
 
-    if os.path.exists(file_path_sql):
-        os.unlink(file_path_sql)
+    exit_code = proc.wait()
+    err_text = mw.readFile(err_file.name) or ''
+    mw.deleteFile(err_file.name)
+    if cleanup:
+        mw.deleteFile(sql_file)
+    if exit_code != 0:
+        print('psql 导入错误(退出码 %d): %s' % (exit_code, err_text.strip()))
+        sys.exit(1)
+
+    mw.writeFile(progress_file, str(total) + '|100')
+    print('|---restore database[' + name + '] from ' + source_file + ' success')
+    print('import done')
     return ''
 
 def deleteDbBackup():
@@ -1868,133 +2209,181 @@ def getDbInfo():
     return mw.getJson(ret)
 
 def pgBack():
-    # 备份数据库 — 无锁 + 大库优化版本
-    # 核心: pg_hba.conf 全是 scram-sha-256, 必须带 PGPASSWORD + -h /tmp 走 Unix socket
-    #       用 bash -c 包管道, 避免 zsh 内置 set 吞 PGPASSWORD
-
-    import subprocess
-    import shutil
-
+    # 请求模式启动后台任务; worker:1 在当前进程执行 pg_dump 并写实时进度
     args = mw.getPluginArgs()
     data = mw.checkPluginArgs(args, ['name'])
     if not data[0]:
         return data[1]
 
-    database = args['name']
-    port = getPgPort()
+    name = args['name']
+    is_worker = args.get('worker') == '1'
+    backup_path = getBackupDir()
+    log_file = getDbBackupLogFile(name)
+    progress_file = getDbBackupProgressFile(name)
+
+    if not is_worker:
+        find_name = pSqliteDb('databases').where('name=?', (name,)).getField('name')
+        if not find_name:
+            return mw.returnJson(False, '数据库[' + name + ']不存在!')
+
+        if os.path.exists(log_file):
+            content = mw.readFile(log_file) or ''
+            if '__MW_BACKUP_DONE__' not in content and \
+                    os.path.getmtime(log_file) > time.time() - 600:
+                return mw.returnJson(False, '数据库[' + name + ']正在备份中, 请稍候!')
+
+        start = int(time.time())
+        head = 'Starting to backup the database!\n'
+        head += '=' * 60 + '\n'
+        head += '|--backup database name: ' + name + '\n'
+        head += '|--start backup: ' + time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(start)) + '\n'
+        head += '|--backup path: ' + backup_path + '\n'
+        mw.writeFile(log_file, head)
+        mw.writeFile(getDbBackupMetaFile(name),
+                     json.dumps({'start': start, 'size': getDbSize(name)}))
+        mw.writeFile(progress_file, '0')
+
+        cmd = 'cd %s && . bin/activate && python3 -u plugins/postgresql/index.py pg_back name:%s worker:1; echo "__MW_BACKUP_DONE__$?"' % (
+            mw.getPanelDir(), mw.quote(name))
+        log_fd = open(log_file, 'ab')
+        try:
+            subprocess.Popen(['/bin/bash', '-c', cmd], cwd=mw.getPanelDir(),
+                             stdout=log_fd, stderr=subprocess.STDOUT,
+                             start_new_session=True)
+        except Exception as e:
+            log_fd.close()
+            return mw.returnJson(False, '启动备份任务失败: ' + str(e))
+        log_fd.close()
+        return mw.returnJson(True, 'ok', {'start': start})
+
+    start_time = time.time()
+    file_name = 'db_{}_{}.sql.gz'.format(name, time.strftime('%Y%m%d_%H%M%S'))
+    file_path = os.path.join(backup_path, file_name)
+    total = getDbSize(name)
+    mw.writeFile(progress_file, '0')
+
     pg_dump = getServerDir() + '/bin/pg_dump'
     if not os.path.exists(pg_dump):
         pg_dump = 'pg_dump'
 
-    # --- 读 postgres root 密码 ---
-    pg_pwd = pSqliteDb('config').where('id=?', (1,)).getField('pg_root') or ''
-    safe_pwd = _pwdq(pg_pwd)
-
-    # --- Unix socket ---
-    socket_dir = '/tmp'
-    socket_path = os.path.join(socket_dir, '.s.PGSQL.' + port)
-
-    # --- 文件名 ---
-    bk_path_upload = getBackupDir()
-    file_name = 'db_{}_{}.sql.gz'.format(database, time.strftime("%Y%m%d_%H%M%S"))
-    file_path = os.path.join(bk_path_upload, file_name)
-
-    # --- pg_dump 版本检测 ---
-    pg_major = 0
+    dump_argv = [pg_dump, '-c', '--if-exists', '--lock-wait-timeout=30s',
+                 '--no-password', '-U', 'postgres', '-h', '/tmp',
+                 '-p', getPgPort()]
     try:
         out = subprocess.check_output([pg_dump, '--version'], stderr=subprocess.STDOUT)
         m = re.search(r'(\d+)', out.decode())
-        if m:
-            pg_major = int(m.group(1))
+        if m and int(m.group(1)) >= 14:
+            dump_argv.append('--no-sync')
     except Exception:
         pass
-
-    # --- 压缩工具 ---
-    pigz = shutil.which('pigz')
-    if pigz:
-        cpus = os.cpu_count() or 0
-        if cpus <= 0:
-            try:
-                cpus = int(subprocess.check_output(['nproc']).strip())
-            except Exception:
-                try:
-                    cpus = int(subprocess.check_output(['sysctl', '-n', 'hw.ncpu']).strip())
-                except Exception:
-                    cpus = 4
-        compressor = pigz + ' -p ' + str(max(2, cpus - 1)) + ' -6'
-    else:
-        compressor = 'gzip -6'
-
-    # --- pg_dump 参数 ---
-    dump_opts = '-c --if-exists --lock-wait-timeout=30s --no-password'
-    if pg_major >= 14:
-        dump_opts += ' --no-sync'
     if not isSlaveDb():
-        dump_opts += ' --serializable-deferrable'
+        dump_argv.append('--serializable-deferrable')
+    dump_argv.append(name)
 
-    # --- 临时文件 (唯一名, 并发不冲突) ---
-    tag = "%d_%d" % (os.getpid(), int(time.time()))
-    stderr_log = '/tmp/pg_dump_%s_stderr.log' % tag
-    exit_code_file = '/tmp/pg_dump_%s_exit_code' % tag
-    mw.clearFile(stderr_log)
-
-    # --- 组装命令: bash -c 把整个管道包在同一个 bash 进程里 ---
-    pg_dump_inner = '{} {} {} -U postgres -h {} -p {} 2>>{}'.format(
-        pg_dump, dump_opts, _dq(database), _dq(socket_dir), _dq(port), _dq(stderr_log))
-
-    cmd = "bash -c \"set -o pipefail && PGPASSWORD='{}' {} | {} > {}; echo \\$? > {}\"".format(
-        safe_pwd, pg_dump_inner, compressor, _dq(file_path), _dq(exit_code_file))
-
-    rdata = mw.execShell(cmd)
-
-    # --- 读取结果 ---
-    stderr_txt = ''
+    env = os.environ.copy()
+    env['PGPASSWORD'] = rootPwd() or ''
+    err_file = tempfile.NamedTemporaryFile(delete=False)
+    err_file.close()
     try:
-        stderr_txt = open(stderr_log).read().strip()
-    except Exception:
-        pass
+        proc = subprocess.Popen(dump_argv, stdout=subprocess.PIPE,
+                                stderr=open(err_file.name, 'wb'), env=env)
+    except Exception as e:
+        print('启动 pg_dump 失败: ' + str(e))
+        mw.deleteFile(err_file.name)
+        sys.exit(1)
 
+    written = 0
+    last_percent = -1
+    with gzip.open(file_path, 'wb') as gz:
+        while True:
+            chunk = proc.stdout.read(256 * 1024)
+            if not chunk:
+                break
+            gz.write(chunk)
+            written += len(chunk)
+            if total > 0:
+                percent = min(99, int(written * 100 / total))
+                if percent != last_percent:
+                    last_percent = percent
+                    mw.writeFile(progress_file, str(percent))
+
+    exit_code = proc.wait()
+    err_text = mw.readFile(err_file.name) or ''
+    mw.deleteFile(err_file.name)
+    file_size = os.path.getsize(file_path) if os.path.exists(file_path) else 0
+    if exit_code != 0 or file_size < 200:
+        print('pg_dump 错误(退出码 %d): %s' % (exit_code, err_text.strip()))
+        if file_size < 200:
+            print('备份文件无效, 大小: %d bytes' % file_size)
+        mw.deleteFile(file_path)
+        sys.exit(1)
+
+    out_time = time.time() - start_time
+    print('★[' + time.strftime('%Y/%m/%d %X', time.localtime()) + '] database[' + name + ']ok,use[' + str(round(out_time, 2)) + ']s')
+    print('|---name: ' + file_path)
+    mw.writeFile(progress_file, '100')
+    print('backup done')
+    return ''
+
+
+def getDbBackupProgress():
+    args = mw.getPluginArgs()
+    data = mw.checkPluginArgs(args, ['name'])
+    if not data[0]:
+        return data[1]
+
+    name = args['name']
+    content = mw.readFile(getDbBackupLogFile(name)) or ''
+    state = 'running'
     exit_code = -1
+    done_mark = '__MW_BACKUP_DONE__'
+    pos = content.rfind(done_mark)
+    if pos >= 0:
+        tail = content[pos + len(done_mark):]
+        content = content[:pos]
+        try:
+            exit_code = int(tail.strip().split('\n')[0])
+        except ValueError:
+            exit_code = 1
+        state = 'done' if exit_code == 0 else 'failed'
+
+    start = 0
+    size = 0
+    meta = mw.readFile(getDbBackupMetaFile(name))
+    if meta:
+        try:
+            mdata = json.loads(meta)
+            start = int(mdata.get('start', 0))
+            size = int(mdata.get('size', 0))
+        except (ValueError, TypeError):
+            pass
+
+    file_name = getDbBackupFileName(name, start) if start else ''
+    done_size = 0
+    if file_name:
+        try:
+            done_size = os.path.getsize(getBackupDir() + '/' + file_name)
+        except OSError:
+            pass
+    elapsed = max(1, int(time.time()) - start) if start else 1
+    speed = done_size / elapsed if state == 'running' else 0
+
+    percent = 0
     try:
-        with open(exit_code_file) as f:
-            exit_code = int(f.read().strip())
-    except Exception:
+        pv = mw.readFile(getDbBackupProgressFile(name))
+        if pv:
+            percent = int(str(pv).strip())
+    except (ValueError, TypeError):
         pass
+    if state == 'done':
+        percent = 100
+    percent = max(0, min(100, percent))
 
-    file_exists = os.path.exists(file_path)
-    file_size = os.path.getsize(file_path) if file_exists else 0
-
-    # 清理临时文件 (失败保留 stderr 便于事后排查)
-    try:
-        os.remove(exit_code_file)
-    except Exception:
-        pass
-
-    # --- 判定 ---
-    if exit_code != 0 or not file_exists or file_size < 200:
-        if file_exists:
-            try:
-                os.remove(file_path)
-            except Exception:
-                pass
-
-        reasons = []
-        if exit_code != 0:
-            reasons.append('exit_code=%d' % exit_code)
-        if not file_exists:
-            reasons.append('输出文件不存在')
-        elif file_size < 200:
-            reasons.append('文件太小(%d bytes)' % file_size)
-
-        hint = '; '.join(reasons)
-        if stderr_txt:
-            hint += '; stderr: ' + stderr_txt[-400:]
-        if not os.path.exists(socket_path):
-            hint += '; Unix socket 不存在(%s), PostgreSQL 可能没启动' % socket_path
-
-        return mw.returnJson(False, hint)
-
-    return mw.returnJson(True, '备份成功! 文件=%s, 大小=%.2f KB' % (file_name, file_size / 1024))
+    return mw.returnJson(True, 'ok', {
+        'state': state, 'exit': exit_code, 'log': content,
+        'size': size, 'done_size': done_size, 'speed': speed,
+        'elapsed': elapsed, 'file': file_name, 'percent': percent,
+    })
 
 
 def pgBackList():
@@ -2602,9 +2991,137 @@ def slaveSyncCmd(version=''):
     return mw.returnJson(True, 'ok!', data)
 
 
+def asyncTmpfile():
+    return '/tmp/db_async_status.txt'
+
+
 def writeDbSyncStatus(data):
-    path = '/tmp/db_async_status.txt'
-    mw.writeFile(path, json.dumps(data))
+    mw.writeFile(asyncTmpfile(), json.dumps(data))
+    try:
+        progress = int(data.get('progress', 0))
+    except (ValueError, TypeError):
+        progress = 0
+    mw.writeFile(getFullSyncProgressFile(), str(progress))
+
+
+def launchFullSyncWorker(db, sign=''):
+    mode_file = getSyncModeFile()
+    if not os.path.exists(mode_file):
+        return mw.returnJson(False, '需要先设置同步配置')
+    mode = (mw.readFile(mode_file) or '').strip()
+    if mode not in ('ssh', 'sync-user'):
+        return mw.returnJson(False, '同步配置无效, 请重新设置')
+
+    start = int(time.time())
+    log_file = getFullSyncLogFile()
+    head = 'Starting full sync!\n'
+    head += '=' * 60 + '\n'
+    head += '|--sync database: ' + db + '\n'
+    head += '|--sync mode: ' + mode + '\n'
+    head += '|--start: ' + time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(start)) + '\n'
+    mw.writeFile(log_file, head)
+    mw.writeFile(getFullSyncMetaFile(),
+                 json.dumps({'start': start, 'db': db, 'sign': sign}))
+    mw.writeFile(getFullSyncProgressFile(), '0')
+    writeDbSyncStatus({'code': 0, 'msg': '同步数据中!', 'progress': 0})
+
+    cmd = 'cd %s && . bin/activate && python3 -u plugins/postgresql/index.py do_full_sync; echo "__MW_FULL_SYNC_DONE__$?"' % mw.getPanelDir()
+    log_fd = open(log_file, 'ab')
+    try:
+        subprocess.Popen(['/bin/bash', '-c', cmd], cwd=mw.getPanelDir(),
+                         stdout=log_fd, stderr=subprocess.STDOUT,
+                         start_new_session=True)
+    except Exception as e:
+        log_fd.close()
+        return mw.returnJson(False, '启动同步任务失败: ' + str(e))
+    log_fd.close()
+    return mw.returnJson(True, 'ok', {'start': start})
+
+
+def getFullSyncProgress():
+    content = mw.readFile(getFullSyncLogFile()) or ''
+    state = 'running'
+    exit_code = -1
+    mark = '__MW_FULL_SYNC_DONE__'
+    pos = content.rfind(mark)
+    if pos >= 0:
+        tail = content[pos + len(mark):]
+        content = content[:pos]
+        try:
+            exit_code = int(tail.strip().split('\n')[0])
+        except ValueError:
+            exit_code = 1
+        state = 'done' if exit_code == 0 else 'failed'
+
+    db = ''
+    sign = ''
+    start = 0
+    meta = mw.readFile(getFullSyncMetaFile())
+    if meta:
+        try:
+            mdata = json.loads(meta)
+            db = str(mdata.get('db', ''))
+            sign = str(mdata.get('sign', ''))
+            start = int(mdata.get('start', 0))
+        except (ValueError, TypeError):
+            pass
+
+    percent = 0
+    try:
+        value = mw.readFile(getFullSyncProgressFile())
+        if value and str(value).strip().isdigit():
+            percent = int(str(value).strip())
+    except (ValueError, TypeError):
+        pass
+
+    msg = ''
+    code = 0
+    if os.path.exists(asyncTmpfile()):
+        try:
+            status = json.loads(mw.readFile(asyncTmpfile()))
+            code = status.get('code', 0)
+            msg = status.get('msg', '')
+        except (ValueError, TypeError):
+            pass
+    if state == 'done':
+        percent = 100
+
+    return mw.returnJson(True, 'ok', {
+        'state': state, 'log': content, 'percent': max(0, min(100, percent)),
+        'msg': msg, 'code': code, 'db': db, 'sign': sign,
+        'done_size': 0, 'speed': 0,
+    })
+
+
+def fullSync(version=''):
+    args = mw.getPluginArgs()
+    data = mw.checkPluginArgs(args, ['db', 'begin'])
+    if not data[0]:
+        return data[1]
+    if args['begin'] == '1':
+        return launchFullSyncWorker(args['db'], args.get('sign', ''))
+
+    if os.path.exists(asyncTmpfile()):
+        return mw.readFile(asyncTmpfile())
+    return json.dumps({'code': 0, 'msg': '点击开始,开始同步!', 'progress': 0})
+
+
+def fullSyncCmd():
+    args = mw.getPluginArgs()
+    data = mw.checkPluginArgs(args, ['db'])
+    if not data[0]:
+        return data[1]
+    cmd = 'cd %s && . bin/activate && python3 plugins/postgresql/index.py do_full_sync' % mw.getPanelDir()
+    return mw.returnJson(True, 'ok', cmd)
+
+
+def execFullSync():
+    # 与"开始同步"同流程, 后台运行现有 do_full_sync worker
+    args = mw.getPluginArgs()
+    data = mw.checkPluginArgs(args, ['db'])
+    if not data[0]:
+        return data[1]
+    return launchFullSyncWorker(args['db'], args.get('sign', ''))
 
 
 def doFullSync(version=''):
@@ -2612,11 +3129,14 @@ def doFullSync(version=''):
     if not os.path.exists(mode_file):
         return mw.returnJson(False, '需要先设置同步配置')
 
-    mode = mw.readFile(mode_file)
+    writeDbSyncStatus({'code': 0, 'msg': '开始同步...', 'progress': 0})
+    mode = (mw.readFile(mode_file) or '').strip()
     if mode == 'ssh':
         return doFullSyncSSH(version)
     if mode == 'sync-user':
         return doFullSyncUser(version)
+    print('不支持的同步模式: ' + mode)
+    sys.exit(1)
 
 def doFullSyncUser(version=''):
     db = pgDb()
@@ -2629,15 +3149,14 @@ def doFullSyncUser(version=''):
     ip = data['ip']
     cmd = data['cmd']
     slot_name = data['slot_name']
-
+    writeDbSyncStatus({'code': 0, 'msg': '同步账户连接中...', 'progress': 5})
 
     cmd_sync = mdir + '/bin/pg_basebackup --progress -D ' + mdir + \
         '/data -h ' + _tclq(ip) + ' -p ' + _tclq(port) \
         + ' -Fp -Xs -P -R ' \
         '-U ' + _tclq(user) + ' --password -S ' + _tclq(slot_name)
 
-    cmd_sync_pwd = "PGPASSWORD=" + mw.quote(apass) + " " + cmd_sync
-    print(cmd_sync_pwd)
+    print(cmd_sync)
 
 
     cmd_tmp = "/tmp/cmd_run.sh"
@@ -2698,6 +3217,7 @@ interact
 
     if os.path.exists(cmd_tmp):
         mw.execShell("rm -rf " + cmd_tmp)
+    writeDbSyncStatus({'code': 6, 'msg': '从库重启完成...', 'progress': 100})
     return True
 
 def doFullSyncSSH(version=''):
@@ -2923,8 +3443,10 @@ if __name__ == "__main__":
         print(fixDbAccess(version))
     elif func == 'get_db_info':
         print(getDbInfo())
-    elif func == 'pg_back':
+    elif func == 'pg_back' or func == 'set_db_backup':
         print(pgBack())
+    elif func == 'get_db_backup_progress':
+        print(getDbBackupProgress())
     elif func == 'pg_back_list':
         print(pgBackList())
     elif func == 'import_db_backup':
@@ -2933,6 +3455,12 @@ if __name__ == "__main__":
         print(importDbBackupProgress())
     elif func == 'import_db_backup_progress_bar':
         print(importDbBackupProgressBar())
+    elif func == 'set_db_import':
+        print(setDbImport())
+    elif func == 'get_db_import_progress':
+        print(getDbImportProgress())
+    elif func == 'import_db_backup_cmd':
+        print(importDbBackupCmd())
     elif func == 'import_db_external':
         print(importDbExternal())
     elif func == 'import_db_external_progress':
@@ -2997,6 +3525,14 @@ if __name__ == "__main__":
         print(getMasterRepSlaveUserFullCmd(version))
     elif func == 'slave_sync_cmd':
         print(slaveSyncCmd(version))
+    elif func == 'full_sync':
+        print(fullSync(version))
+    elif func == 'full_sync_cmd':
+        print(fullSyncCmd())
+    elif func == 'get_full_sync_progress':
+        print(getFullSyncProgress())
+    elif func == 'exec_full_sync':
+        print(execFullSync())
     elif func == 'do_full_sync':
         print(doFullSync(version))
     else:

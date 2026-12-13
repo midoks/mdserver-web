@@ -7,6 +7,8 @@ import time
 import subprocess
 import re
 import json
+import tempfile
+import gzip
 
 from packaging import version as pk_version
 
@@ -934,6 +936,113 @@ def __createUser(dbname, username, password, address):
         pass
 
 
+def getDbBackupTaskDir():
+    d = mw.getPanelDir() + '/logs/database'
+    if not os.path.isdir(d):
+        try:
+            os.makedirs(d)
+        except OSError:
+            pass
+    return d
+
+
+def getDbBackupLogFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.log'
+
+
+def getDbBackupMetaFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.json'
+
+
+def getDbBackupProgressFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.progress'
+
+
+def getDbBackupFileName(name, start):
+    # 取本次任务开始后生成的备份文件, 用于计算写入进度
+    bk_dir = getBackupDir()
+    try:
+        names = sorted(os.listdir(bk_dir), reverse=True)
+    except OSError:
+        return ''
+    for f in names:
+        if not f.startswith('db_' + name + '_'):
+            continue
+        try:
+            if os.path.getmtime(bk_dir + '/' + f) >= start - 2:
+                return f
+        except OSError:
+            pass
+    return ''
+
+
+def getDbSize(name):
+    # 优先通过 information_schema 精确统计(不依赖数据目录位置)
+    try:
+        pwd = rootPwd() or ''
+        sock = getSocketFile()
+        sql = "SELECT IFNULL(SUM(data_length+index_length),0) FROM information_schema.tables " \
+              "WHERE table_schema='%s'" % name.replace("'", "")
+        cmd = '%s/bin/mysql -S %s -uroot -p%s -N -e "%s"' % (
+            getServerDir(), mw.quote(sock), mw.quote(pwd), sql)
+        r = mw.execShell(cmd)
+        out = (r[0] or '').strip().split('\n')[-1].strip()
+        if out.isdigit() and int(out) > 0:
+            return int(out)
+    except Exception:
+        pass
+
+    # 回退: 统计数据目录大小(优先 my.cnf 中配置的 datadir)
+    bases = []
+    try:
+        data_dir = getDataDir()
+        if data_dir:
+            bases.append(data_dir.rstrip('/'))
+    except Exception:
+        pass
+    bases.append(getServerDir() + '/data')
+
+    for base in bases:
+        d = base + '/' + name
+        if not os.path.isdir(d):
+            continue
+        total = 0
+        for root, dirs, files in os.walk(d):
+            for f in files:
+                try:
+                    total += os.path.getsize(os.path.join(root, f))
+                except OSError:
+                    pass
+        if total > 0:
+            return total
+    return 0
+
+
+def getDbImportLogFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.import.log'
+
+
+def getDbImportMetaFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.import.json'
+
+
+def getDbImportProgressFile(name):
+    return getDbBackupTaskDir() + '/' + name + '.import.progress'
+
+
+# ---------- 全量同步: 与备份共用 logs/db_backup 任务目录 ----------
+def getFullSyncLogFile():
+    return getDbBackupTaskDir() + '/full_sync.log'
+
+
+def getFullSyncProgressFile():
+    return getDbBackupTaskDir() + '/full_sync.progress'
+
+
+def getFullSyncMetaFile():
+    return getDbBackupTaskDir() + '/full_sync.json'
+
+
 def getDbBackupListFunc(dbname=''):
     bkDir = getBackupDir()
     if not os.path.exists(bkDir):
@@ -952,16 +1061,197 @@ def getDbBackupListFunc(dbname=''):
 
 
 def setDbBackup():
+    # 请求模式: 校验后启动后台进程并立即返回
+    # 后台模式(worker:1): 在当前进程执行备份
     args = mw.getPluginArgs()
     data = mw.checkPluginArgs(args, ['name'])
     if not data[0]:
         return data[1]
 
-    head = "cd "+mw.getPanelDir()
-    cmd = head +' && . bin/activate &&  python3 plugins/mysql-community/scripts/backup.py database ' + mw.quote(args['name']) + ' 3'
-    # print(cmd)
-    os.system(cmd)
-    return mw.returnJson(True, 'ok')
+    name = args['name']
+    is_worker = args.get('worker') == '1'
+
+    backup_path = getBackupDir()
+    log_file = getDbBackupLogFile(name)
+    progress_file = getDbBackupProgressFile(name)
+
+    if not is_worker:
+        find_name = pSqliteDb('databases').where('name=?', (name,)).getField('name')
+        if not find_name:
+            return mw.returnJson(False, '数据库[' + name + ']不存在!')
+
+        # 已有任务在执行(10分钟内仍有日志写入)时不重复启动
+        if os.path.exists(log_file):
+            content = mw.readFile(log_file) or ''
+            if '__MW_BACKUP_DONE__' not in content and \
+                    os.path.getmtime(log_file) > time.time() - 600:
+                return mw.returnJson(False, '数据库[' + name + ']正在备份中, 请稍候!')
+
+        start = int(time.time())
+        head = 'Starting to backup the database!\n'
+        head += '=' * 60 + '\n'
+        head += '|--backup database name: ' + name + '\n'
+        head += '|--start backup: ' + time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(start)) + '\n'
+        head += '|--backup path: ' + backup_path + '\n'
+        mw.writeFile(log_file, head)
+
+        # 记录开始时间与数据库大小, 供进度接口直接读取
+        mw.writeFile(getDbBackupMetaFile(name),
+                     json.dumps({'start': start, 'size': getDbSize(name)}))
+        mw.writeFile(progress_file, '0')
+
+        # 后台执行: 输出重定向到日志文件, 结束时写入标记
+        cmd = 'cd %s && . bin/activate && python3 -u plugins/mysql-community/index.py set_db_backup name:%s worker:1; echo "__MW_BACKUP_DONE__$?"' % (
+            mw.getPanelDir(), mw.quote(name))
+        log_fd = open(log_file, 'ab')
+        try:
+            subprocess.Popen(['/bin/bash', '-c', cmd], cwd=mw.getPanelDir(),
+                             stdout=log_fd, stderr=subprocess.STDOUT,
+                             start_new_session=True)
+        except Exception as e:
+            log_fd.close()
+            return mw.returnJson(False, '启动备份任务失败: ' + str(e))
+        log_fd.close()
+
+        return mw.returnJson(True, 'ok', {'start': start})
+
+    # ---------- 以下为后台进程执行 ----------
+    start_time = time.time()
+    filename = backup_path + '/db_' + name + '_' + \
+        time.strftime('%Y%m%d_%H%M%S', time.localtime()) + '.sql.gz'
+
+    total = getDbSize(name)
+    mw.writeFile(progress_file, '0')
+
+    # 临时配置: 避免密码出现在进程参数中
+    cnf = tempfile.NamedTemporaryFile(mode='w+', suffix='.cnf', delete=False)
+    cnf.write('[client]\nuser=root\npassword="%s"\nsocket=%s\n' % (rootPwd(), getSocketFile()))
+    cnf.close()
+
+    dump_argv = [getServerDir() + '/bin/mysqldump',
+                 '--defaults-file=' + cnf.name,
+                 '--single-transaction', '-q',
+                 '--default-character-set=utf8mb4', name]
+
+    err_file = tempfile.NamedTemporaryFile(delete=False)
+    err_file.close()
+    try:
+        proc = subprocess.Popen(dump_argv, stdout=subprocess.PIPE,
+                                stderr=open(err_file.name, 'wb'))
+    except Exception as e:
+        print('启动 mysqldump 失败: ' + str(e))
+        mw.deleteFile(cnf.name)
+        mw.deleteFile(err_file.name)
+        sys.exit(1)
+
+    written = 0
+    last_percent = -1
+    with gzip.open(filename, 'wb') as gz:
+        while True:
+            chunk = proc.stdout.read(256 * 1024)
+            if not chunk:
+                break
+            gz.write(chunk)
+            written += len(chunk)
+            if total > 0:
+                percent = int(written * 100 / total)
+                if percent > 99:
+                    percent = 99
+                if percent != last_percent:
+                    last_percent = percent
+                    mw.writeFile(progress_file, str(percent))
+
+    exit_code = proc.wait()
+    err_text = mw.readFile(err_file.name) or ''
+    mw.deleteFile(err_file.name)
+    mw.deleteFile(cnf.name)
+
+    if exit_code != 0:
+        print('mysqldump 错误(退出码 %d): %s' % (exit_code, err_text.strip()))
+        mw.deleteFile(filename)
+        sys.exit(1)
+
+    out_time = time.time() - start_time
+    log = ' database[' + name + ']ok,use[' + str(round(out_time, 2)) + ']s'
+    print('★[' + time.strftime('%Y/%m/%d %X', time.localtime()) + '] ' + log)
+    print('|---name: ' + filename)
+
+    mw.writeFile(progress_file, '100')
+    print('backup done')
+    return ''
+
+
+def getDbBackupProgress():
+    args = mw.getPluginArgs()
+    data = mw.checkPluginArgs(args, ['name'])
+    if not data[0]:
+        return data[1]
+
+    name = args['name']
+    content = mw.readFile(getDbBackupLogFile(name))
+    if content is None:
+        content = ''
+
+    state = 'running'
+    exit_code = -1
+    done_mark = '__MW_BACKUP_DONE__'
+    pos = content.rfind(done_mark)
+    if pos >= 0:
+        tail = content[pos + len(done_mark):]
+        content = content[:pos]
+        try:
+            exit_code = int(tail.strip().split('\n')[0])
+        except ValueError:
+            exit_code = 1
+        state = 'done' if exit_code == 0 else 'failed'
+
+    start = 0
+    size = 0
+    meta = mw.readFile(getDbBackupMetaFile(name))
+    if meta:
+        try:
+            mdata = json.loads(meta)
+            start = int(mdata.get('start', 0))
+            size = int(mdata.get('size', 0))
+        except (ValueError, TypeError):
+            start = 0
+            size = 0
+
+    file_name = getDbBackupFileName(name, start) if start else ''
+    done_size = 0
+    if file_name:
+        try:
+            done_size = os.path.getsize(getBackupDir() + '/' + file_name)
+        except OSError:
+            done_size = 0
+
+    elapsed = max(1, int(time.time()) - start) if start else 1
+    speed = done_size / elapsed
+    if state != 'running':
+        speed = 0
+
+    percent = 0
+    try:
+        pv = mw.readFile(getDbBackupProgressFile(name))
+        if pv:
+            percent = int(str(pv).strip())
+    except (ValueError, TypeError):
+        percent = 0
+    if state == 'done':
+        percent = 100
+    percent = max(0, min(100, percent))
+
+    return mw.returnJson(True, 'ok', {
+        'state': state,
+        'exit': exit_code,
+        'log': content,
+        'size': size,
+        'done_size': done_size,
+        'speed': speed,
+        'elapsed': elapsed,
+        'file': file_name,
+        'percent': percent,
+    })
 
 
 def rootPwd():
@@ -1115,7 +1405,8 @@ def importDbExternalProgressBar():
     rdata = os.system(mysql_cmd_progress_bar)
     return ""
 
-def importDbBackup():
+def importDbBackupCmd():
+    # 返回恢复手动命令(供前端展示与复制执行)
     args = mw.getPluginArgs()
     data = mw.checkPluginArgs(args, ['file', 'name'])
     if not data[0]:
@@ -1123,29 +1414,36 @@ def importDbBackup():
 
     file = args['file']
     name = args['name']
-
-    file_path = getBackupDir() + '/' + file
-    file_path_sql = getBackupDir() + '/' + file.replace('.gz', '')
-
+    # 支持完整路径或仅文件名(备份目录)
+    file_path = file
+    if not os.path.exists(file_path):
+        cand = getBackupDir() + '/' + file
+        if os.path.exists(cand):
+            file_path = cand
+    if file_path.endswith('.gz'):
+        file_path_sql = file_path[:-3]
+    else:
+        file_path_sql = file_path
     if not os.path.exists(file_path_sql):
-        cmd = 'cd ' + getBackupDir() + '/ && gzip -d ' + mw.quote(file)
-        mw.execShell(cmd)
+        if os.path.exists(file_path):
+            root_dir = os.path.dirname(file_path)
+            base = os.path.basename(file_path)
+            mw.execShell('cd ' + root_dir + ' && gzip -dk ' + mw.quote(base))
+            if os.path.exists(file_path_sql):
+                file_path = file_path_sql
+    else:
+        file_path = file_path_sql
 
-    pwd = pSqliteDb('config').where('id=?', (1,)).getField('mysql_root')
+    pwd = rootPwd() or ''
     sock = getSocketFile()
-    mysql_cmd = getServerDir() + '/bin/mysql -S ' + sock + ' -uroot -p' + mw.quote(pwd) + \
-        ' ' + mw.quote(name) + ' < ' + mw.quote(file_path_sql)
+    mysql_cmd = getServerDir() + '/bin/mysql -S ' + mw.quote(sock) + \
+        ' -uroot -p' + mw.quote(pwd) + ' ' + mw.quote(name)
+    cmd = mysql_cmd + ' < ' + mw.quote(file_path)
+    return mw.returnJson(True, 'ok', cmd)
 
-    # print(mysql_cmd)
-    # os.system(mysql_cmd)
-
-    rdata = mw.execShell(mysql_cmd)
-    if rdata[1].lower().find('error') > -1:
-        return mw.returnJson(False, rdata[1])
-
-    return mw.returnJson(True, 'ok')
 
 def importDbBackupProgress():
+    # 兼容旧入口: 返回后台恢复命令
     args = mw.getPluginArgs()
     data = mw.checkPluginArgs(args, ['file', 'name'])
     if not data[0]:
@@ -1154,12 +1452,156 @@ def importDbBackupProgress():
     file = args['file']
     name = args['name']
 
-    cmd = 'cd ' + mw.getServerDir() + '/mdserver-web && . bin/activate && '
-    cmd += 'python3 plugins/mysql-community/index.py import_db_backup_progress_bar ' + mw.quote('{"file":"' + file + '","name":"' + name + '"}')
-    return mw.returnJson(True, 'ok',cmd)
-    # return mw.returnJson(True, 'ok')
+    cmd = 'cd ' + mw.getPanelDir() + ' && . bin/activate && '
+    cmd += 'python3 plugins/mysql-community/index.py import_db_backup_progress_bar {"file":' + \
+        mw.quote(file) + ',"name":' + mw.quote(name) + '}'
+    return mw.returnJson(True, 'ok', cmd)
+
+
+def setDbImport():
+    # 启动恢复任务: 写日志/元数据/进度, 后台执行 import_db_backup_progress_bar
+    args = mw.getPluginArgs()
+    data = mw.checkPluginArgs(args, ['file', 'name'])
+    if not data[0]:
+        return data[1]
+
+    file = args['file']
+    name = args['name']
+
+    # file 支持完整路径(外部导入目录)或仅文件名(备份目录)
+    file_path = file
+    if not os.path.exists(file_path):
+        cand = getBackupDir() + '/' + file
+        if os.path.exists(cand):
+            file_path = cand
+    if not os.path.exists(file_path):
+        return mw.returnJson(False, '备份文件不存在: ' + file)
+
+    # 若为 .gz, 解压得到 .sql 以统计真实大小用于进度
+    file_path_sql = file_path[:-3] if file_path.endswith('.gz') else file_path
+    if not os.path.exists(file_path_sql) and os.path.exists(file_path):
+        root_dir = os.path.dirname(file_path)
+        base = os.path.basename(file_path)
+        mw.execShell('cd ' + root_dir + ' && gzip -dk ' + mw.quote(base))
+
+    total = 0
+    size_target = file_path_sql if os.path.exists(file_path_sql) else file_path
+    try:
+        total = os.path.getsize(size_target)
+    except OSError:
+        total = 0
+
+    start = int(time.time())
+    log_file = getDbImportLogFile(name)
+    progress_file = getDbImportProgressFile(name)
+
+    # 若已有在跑任务(10分钟内)则不重复启动
+    if os.path.exists(log_file):
+        content = mw.readFile(log_file) or ''
+        if '__MW_IMPORT_DONE__' not in content and \
+                os.path.getmtime(log_file) > time.time() - 600:
+            return mw.returnJson(False, '数据库[' + name + ']正在恢复中, 请稍候!')
+
+    head = 'Starting to restore the database!\n'
+    head += '=' * 60 + '\n'
+    head += '|--restore database: ' + name + '\n'
+    head += '|--source file: ' + file + '\n'
+    head += '|--start time: ' + time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(start)) + '\n'
+    mw.writeFile(log_file, head)
+    mw.writeFile(getDbImportMetaFile(name),
+                 json.dumps({'start': start, 'size': total, 'file': file}))
+    mw.writeFile(progress_file, '0')
+
+    cmd = 'cd %s && . bin/activate && python3 -u plugins/mysql-community/index.py import_db_backup_progress_bar {"file":%s,"name":%s}; echo "__MW_IMPORT_DONE__$?"' % (
+        mw.getPanelDir(), mw.quote(file), mw.quote(name))
+    log_fd = open(log_file, 'ab')
+    try:
+        subprocess.Popen(['/bin/bash', '-c', cmd], cwd=mw.getPanelDir(),
+                         stdout=log_fd, stderr=subprocess.STDOUT,
+                         start_new_session=True)
+    except Exception as e:
+        log_fd.close()
+        return mw.returnJson(False, '启动恢复任务失败: ' + str(e))
+    log_fd.close()
+
+    return mw.returnJson(True, 'ok', {'start': start})
+
+
+def getDbImportProgress():
+    args = mw.getPluginArgs()
+    data = mw.checkPluginArgs(args, ['name'])
+    if not data[0]:
+        return data[1]
+
+    name = args['name']
+    content = mw.readFile(getDbImportLogFile(name))
+    if content is None:
+        content = ''
+
+    state = 'running'
+    exit_code = -1
+    done_mark = '__MW_IMPORT_DONE__'
+    pos = content.rfind(done_mark)
+    if pos >= 0:
+        tail = content[pos + len(done_mark):]
+        content = content[:pos]
+        try:
+            exit_code = int(tail.strip().split('\n')[0])
+        except ValueError:
+            exit_code = 1
+        state = 'done' if exit_code == 0 else 'failed'
+
+    start = 0
+    size = 0
+    file_name = ''
+    meta = mw.readFile(getDbImportMetaFile(name))
+    if meta:
+        try:
+            mdata = json.loads(meta)
+            start = int(mdata.get('start', 0))
+            size = int(mdata.get('size', 0))
+            file_name = str(mdata.get('file', ''))
+        except (ValueError, TypeError):
+            start = 0
+            size = 0
+
+    done_size = 0
+    elapsed = max(1, int(time.time()) - start) if start else 1
+    percent = 0
+    try:
+        pv = mw.readFile(getDbImportProgressFile(name))
+        if pv:
+            txt = str(pv).strip()
+            if '|' in txt:
+                parts = txt.split('|')
+                done_size = int(parts[0]) if parts[0].isdigit() else 0
+                percent = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+            elif txt.isdigit():
+                percent = int(txt)
+    except (ValueError, TypeError):
+        percent = 0
+
+    speed = done_size / elapsed if state == 'running' else 0
+    if state == 'done':
+        percent = 100
+        done_size = size
+    percent = max(0, min(100, percent))
+
+    return mw.returnJson(True, 'ok', {
+        'state': state,
+        'exit': exit_code,
+        'log': content,
+        'size': size,
+        'done_size': done_size,
+        'speed': speed,
+        'elapsed': elapsed,
+        'file': file_name,
+        'percent': percent,
+    })
+
 
 def importDbBackupProgressBar():
+    # 恢复执行体: 分块写入 mysql stdin, 实时写 .import.progress
     args = mw.getPluginArgs()
     data = mw.checkPluginArgs(args, ['file', 'name'])
     if not data[0]:
@@ -1168,12 +1610,22 @@ def importDbBackupProgressBar():
     file = args['file']
     name = args['name']
 
-    file_path = getBackupDir() + '/' + file
-    file_path_sql = getBackupDir() + '/' + file.replace('.gz', '')
+    file_path = file
+    file_path_sql = file_path.replace('.gz', '')
 
     if not os.path.exists(file_path_sql):
-        cmd = 'cd ' + getBackupDir() + ' && gzip -dk ' + mw.quote(file)
-        mw.execShell(cmd)
+        root_dir = os.path.dirname(file_path)
+        base = os.path.basename(file_path)
+        mw.execShell('cd ' + root_dir + ' && gzip -dk ' + mw.quote(base))
+
+    if not os.path.exists(file_path_sql):
+        print('恢复失败: 找不到解压后的 SQL 文件 ' + file_path_sql)
+        sys.exit(1)
+
+    try:
+        total = os.path.getsize(file_path_sql)
+    except OSError:
+        total = 0
 
     local_mode = recognizeDbMode()
     if local_mode == 'gtid':
@@ -1182,14 +1634,62 @@ def importDbBackupProgressBar():
         if reset_err:
             print('重置master失败: ' + reset_err)
 
-    pwd = pSqliteDb('config').where('id=?', (1,)).getField('mysql_root')
-    sock = getSocketFile()
+    # 临时配置: 避免密码出现在进程参数中
+    cnf = tempfile.NamedTemporaryFile(mode='w+', suffix='.cnf', delete=False)
+    cnf.write('[client]\nuser=root\npassword="%s"\nsocket=%s\n' % (rootPwd(), getSocketFile()))
+    cnf.close()
 
-    mysql_cmd = getServerDir() + '/bin/mysql -S ' + sock + ' -uroot -p' + mw.quote(pwd) + \
-        ' ' + mw.quote(name)
-    mysql_cmd_progress_bar = "pv -t -p " + mw.quote(file_path_sql) + '|'+ mysql_cmd
-    print(mysql_cmd_progress_bar)
-    rdata = os.system(mysql_cmd_progress_bar)
+    mysql_cmd_list = [getServerDir() + '/bin/mysql',
+                      '--defaults-file=' + cnf.name, name]
+
+    err_file = tempfile.NamedTemporaryFile(delete=False)
+    err_file.close()
+    try:
+        proc = subprocess.Popen(mysql_cmd_list, stdin=subprocess.PIPE,
+                                stderr=open(err_file.name, 'wb'))
+    except Exception as e:
+        print('启动 mysql 失败: ' + str(e))
+        mw.deleteFile(cnf.name)
+        mw.deleteFile(err_file.name)
+        sys.exit(1)
+
+    progress_file = getDbImportProgressFile(name)
+    mw.writeFile(progress_file, '0|0')
+    read = 0
+    last_percent = -1
+    try:
+        with open(file_path_sql, 'rb') as f:
+            while True:
+                chunk = f.read(512 * 1024)
+                if not chunk:
+                    break
+                proc.stdin.write(chunk)
+                read += len(chunk)
+                if total > 0:
+                    percent = int(read * 100 / total)
+                    if percent > 99:
+                        percent = 99
+                    if percent != last_percent:
+                        last_percent = percent
+                        mw.writeFile(progress_file, str(read) + '|' + str(percent))
+        proc.stdin.close()
+    except BrokenPipeError:
+        print('mysql 进程提前关闭, 导入中断')
+    except Exception as e:
+        print('写入 SQL 失败: ' + str(e))
+
+    exit_code = proc.wait()
+    err_text = mw.readFile(err_file.name) or ''
+    mw.deleteFile(err_file.name)
+    mw.deleteFile(cnf.name)
+
+    if exit_code != 0:
+        print('mysql 导入错误(退出码 %d): %s' % (exit_code, err_text.strip()))
+        sys.exit(1)
+
+    mw.writeFile(progress_file, str(total) + '|100')
+    print('|---restore database[' + name + '] from ' + file + ' success')
+    print('import done')
     return ''
 
 
@@ -3559,6 +4059,130 @@ def asyncTmpfile():
 def writeDbSyncStatus(data):
     path = asyncTmpfile()
     mw.writeFile(path, json.dumps(data))
+    # 同步写入百分比文件, 供前端进度对话框轮询
+    try:
+        p = int(data.get('progress', 0))
+    except (ValueError, TypeError):
+        p = 0
+    mw.writeFile(getFullSyncProgressFile(), str(p))
+
+
+def launchFullSyncWorker(db, sign=''):
+    # 启动后台全量同步: 输出重定向到日志, 结束写标记
+    start = int(time.time())
+    log_file = getFullSyncLogFile()
+    head = 'Starting full sync!\n'
+    head += '=' * 60 + '\n'
+    head += '|--sync database: ' + db + '\n'
+    head += '|--sign: ' + sign + '\n'
+    head += '|--start: ' + time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(start)) + '\n'
+    mw.writeFile(log_file, head)
+    mw.writeFile(getFullSyncMetaFile(),
+                 json.dumps({'start': start, 'db': db, 'sign': sign}))
+    mw.writeFile(getFullSyncProgressFile(), '0')
+    writeDbSyncStatus({'code': 0, 'msg': '同步数据中!', 'progress': 0})
+
+    payload = json.dumps({'db': db, 'sign': sign}, separators=(',', ':'))
+    cmd = 'cd %s && . bin/activate && python3 -u plugins/mysql-community/index.py do_full_sync %s; echo "__MW_FULL_SYNC_DONE__$?"' % (
+        mw.getPanelDir(), mw.quote(payload))
+    log_fd = open(log_file, 'ab')
+    try:
+        subprocess.Popen(['/bin/bash', '-c', cmd], cwd=mw.getPanelDir(),
+                         stdout=log_fd, stderr=subprocess.STDOUT,
+                         start_new_session=True)
+    except Exception as e:
+        log_fd.close()
+        return mw.returnJson(False, '启动同步任务失败: ' + str(e))
+    log_fd.close()
+    return mw.returnJson(True, 'ok', {'start': start})
+
+
+def getFullSyncProgress():
+    # 返回同步进度/日志/状态, 供前端进度对话框轮询
+    log_file = getFullSyncLogFile()
+    content = mw.readFile(log_file)
+    if content is None:
+        content = ''
+
+    state = 'running'
+    exit_code = -1
+    mark = '__MW_FULL_SYNC_DONE__'
+    pos = content.rfind(mark)
+    if pos >= 0:
+        tail = content[pos + len(mark):]
+        content = content[:pos]
+        try:
+            exit_code = int(tail.strip().split('\n')[0])
+        except ValueError:
+            exit_code = 1
+        state = 'done' if exit_code == 0 else 'failed'
+
+    db = ''
+    sign = ''
+    start = 0
+    meta = mw.readFile(getFullSyncMetaFile())
+    if meta:
+        try:
+            m = json.loads(meta)
+            db = str(m.get('db', ''))
+            sign = str(m.get('sign', ''))
+            start = int(m.get('start', 0))
+        except (ValueError, TypeError):
+            pass
+
+    percent = 0
+    try:
+        pv = mw.readFile(getFullSyncProgressFile())
+        if pv and str(pv).strip().isdigit():
+            percent = int(str(pv).strip())
+    except (ValueError, TypeError):
+        pass
+
+    msg = ''
+    code = 0
+    done_size = 0
+    status_file = asyncTmpfile()
+    if os.path.exists(status_file):
+        try:
+            tmp = json.loads(mw.readFile(status_file))
+            code = tmp.get('code', 0)
+            msg = tmp.get('msg', '')
+            if code == 1:
+                dump = '/tmp/dump.sql'
+                if os.path.exists(dump):
+                    done_size = os.path.getsize(dump)
+        except (ValueError, TypeError):
+            pass
+
+    if state == 'done':
+        percent = 100
+    elapsed = max(1, int(time.time()) - start) if start else 1
+    speed = done_size / elapsed if state == 'running' else 0
+    percent = max(0, min(100, percent))
+
+    return mw.returnJson(True, 'ok', {
+        'state': state,
+        'log': content,
+        'percent': percent,
+        'msg': msg,
+        'code': code,
+        'db': db,
+        'sign': sign,
+        'done_size': done_size,
+        'speed': speed,
+    })
+
+
+def execFullSync():
+    # 前端"执行手动命令"入口: 与"开始同步"同流程, 后台运行 do_full_sync
+    args = mw.getPluginArgs()
+    data = mw.checkPluginArgs(args, ['db', 'sign'])
+    if not data[0]:
+        return data[1]
+    db = args['db']
+    sign = args.get('sign', '')
+    return launchFullSyncWorker(db, sign)
+
 
 def fullSyncCmd():
     time_all_s = time.time()
@@ -3919,12 +4543,7 @@ def fullSync(version=''):
 
     status_file = asyncTmpfile()
     if args['begin'] == '1':
-        cmd = 'cd ' + mw.getPanelDir() + ' && python3 ' + getPluginDir() + \
-            '/index.py do_full_sync ' + \
-            mw.quote('{"db":"' + args['db'] + '","sign":"' + sign + '"}') + ' &'
-        # print(cmd)
-        mw.execShell(cmd)
-        return json.dumps({'code': 0, 'msg': '同步数据中!', 'progress': 0})
+        return launchFullSyncWorker(args['db'], sign)
 
     if os.path.exists(status_file):
         c = mw.readFile(status_file)
@@ -4030,6 +4649,14 @@ if __name__ == "__main__":
         print(importDbBackupProgress())
     elif func == 'import_db_backup_progress_bar':
         print(importDbBackupProgressBar())
+    elif func == 'get_db_backup_progress':
+        print(getDbBackupProgress())
+    elif func == 'set_db_import':
+        print(setDbImport())
+    elif func == 'get_db_import_progress':
+        print(getDbImportProgress())
+    elif func == 'import_db_backup_cmd':
+        print(importDbBackupCmd())
     elif func == 'import_db_external':
         print(importDbExternal())
     elif func == 'import_db_external_progress':
@@ -4144,6 +4771,10 @@ if __name__ == "__main__":
         print(doFullSync(version))
     elif func == 'full_sync_cmd':
         print(fullSyncCmd())
+    elif func == 'get_full_sync_progress':
+        print(getFullSyncProgress())
+    elif func == 'exec_full_sync':
+        print(execFullSync())
     elif func == 'dump_mysql_data':
         print(dumpMysqlData(version))
     elif func == 'sync_database_repair':
