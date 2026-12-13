@@ -1052,7 +1052,7 @@ def setUserPwd(version=''):
 
 
 def getDbBackupTaskDir():
-    d = mw.getPanelDir() + '/logs/db_backup'
+    d = mw.getPanelDir() + '/logs/database'
     if not os.path.isdir(d):
         try:
             os.makedirs(d)

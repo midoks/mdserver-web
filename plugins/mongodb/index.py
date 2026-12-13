@@ -1326,7 +1326,7 @@ def replClose():
     return mw.returnJson(True, '关闭副本同步成功!')
 
 def getDbBackupTaskDir():
-    d = mw.getPanelDir() + '/logs/db_backup'
+    d = mw.getPanelDir() + '/logs/database'
     if not os.path.isdir(d):
         try:
             os.makedirs(d)
