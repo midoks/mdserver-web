@@ -20,7 +20,7 @@
 		}
 	],
 	"sort": 7,
-	"ps": "数据简单管理(memcached,redis,mongodb)",
+	"ps": "数据简单管理(Memcached,Redis,MySQL,MongoDB,PostgreSQL)",
 	"name": "data_query",
 	"title": "数据管理",
 	"shell": "install.sh",
