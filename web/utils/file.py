@@ -581,8 +581,8 @@ def saveBody(path, data, encoding):
         return mw.returnData(False, '文件不存在')
     if os.path.isdir(path):
         return mw.returnData(False, '不能写入目录')
-    if not isSafeSavePath(path):
-        return mw.returnData(False, '该路径不允许写入!')
+    # if not isSafeSavePath(path):
+    #     return mw.returnData(False, '该路径不允许写入!')
     try:
         if encoding == 'ascii':
             encoding = 'utf-8'
