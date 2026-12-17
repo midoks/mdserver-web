@@ -48,7 +48,7 @@ class backupTools:
             filename + "' " + exclude_dir_cmd + " '" + os.path.basename(path) + "' > /dev/null"
 
         # print(cmd)
-        subprocess.run(cmd.split(),
+        subprocess.run(cmd, shell=True,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
         endDate = time.strftime('%Y/%m/%d %X', time.localtime())
@@ -137,7 +137,7 @@ class backupTools:
         return total
 
     def getDbBackupList(self,dbname=''):
-        bkDir = mw.getFatherDir() + '/backup/database/mysql'
+        bkDir = mw.getBackupDir() + '/database/mysql'
         if not os.path.isdir(bkDir):
             return []
         blist = os.listdir(bkDir)
@@ -163,6 +163,7 @@ class backupTools:
         backup_name = name
         if table_name != '':
             backup_name = name+'@'+table_name
+        req_name = name
 
         # print("name:"+name,"table_name:"+table_name)
         db_path = mw.getServerDir() + '/mysql'
@@ -172,7 +173,7 @@ class backupTools:
         startTime = time.time()
         if not name:
             endDate = time.strftime('%Y/%m/%d %X', time.localtime())
-            log = "数据库[" + name + "]不存在!"
+            log = "数据库[" + req_name + "]不存在!"
             print("★[" + endDate + "] " + log)
             print("----------------------------------------------------------------------------")
             return
@@ -339,7 +340,7 @@ class backupTools:
         cmd = "cd " + os.path.dirname(path) + " && tar zcvf '" + dfile + "' " + exclude_dir_cmd + " '" + dirname + "' 2>{err_log} 1> /dev/null".format(
             err_log='/tmp/backup_err.log')
         # print(cmd)
-        subprocess.run(cmd.split(),
+        subprocess.run(cmd, shell=True,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
         tar_size = os.path.getsize(dfile)
@@ -376,7 +377,7 @@ if __name__ == "__main__":
         else:
             backup.backupSite(sys.argv[2], sys.argv[3], sys.argv[4])
     elif stype == 'database':
-        if sys.argv[2].startswith('ALL@'):
+        if sys.argv[2] == 'ALL' or sys.argv[2].startswith('ALL@'):
             backup.backupDatabaseAll(sys.argv[3])
         else:
             backup.backupDatabase(sys.argv[2], sys.argv[3])
