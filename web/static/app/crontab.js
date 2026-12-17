@@ -639,6 +639,9 @@ function toBackup(type){
 			</div>';
 
 			sOpt = db_html_all_option + sOpt;
+		} else if (sType == 'sites') {
+			// 备份网站：支持“所有”一次性备份全部网站
+			sOpt = db_html_all_option + sOpt;
 		} else {}
 		
 		for (var i=0;i<rdata.orderOpt.length;i++){
