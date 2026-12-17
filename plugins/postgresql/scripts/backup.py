@@ -168,7 +168,7 @@ class backupTools:
         return pg_dump if os.path.exists(pg_dump) else 'pg_dump'
 
     def getDbBackupList(self, dbname=''):
-        bkDir = mw.getFatherDir() + '/backup/database/postgresql'
+        bkDir = mw.getBackupDir() + '/database/postgresql'
         if not os.path.isdir(bkDir):
             return []
         blist = os.listdir(bkDir)
@@ -418,7 +418,7 @@ if __name__ == "__main__":
         sys.exit(1)
 
     if type == 'database':
-        if sys.argv[2].startswith('ALL@'):
+        if sys.argv[2] == 'ALL' or sys.argv[2].startswith('ALL@'):
             save = sys.argv[3] if len(sys.argv) > 3 else '3'
             backup.backupDatabaseAll(save)
         else:

@@ -32,7 +32,7 @@ import core.db as db
 class backupTools:
 
     def getDbBackupList(self,dbname=''):
-        bkDir = mw.getFatherDir() + '/backup/database/mariadb'
+        bkDir = mw.getBackupDir() + '/database/mariadb'
         if not os.path.isdir(bkDir):
             return []
         blist = os.listdir(bkDir)
@@ -91,6 +91,7 @@ class backupTools:
         backup_name = name
         if table_name != '':
             backup_name = name+'@'+table_name
+        req_name = name
 
         db_path = mw.getServerDir() + '/mariadb'
         db_sock = mw.getServerDir() + '/mariadb/'
@@ -100,13 +101,13 @@ class backupTools:
         startTime = time.time()
         if not name:
             endDate = time.strftime('%Y/%m/%d %X', time.localtime())
-            log = "数据库[" + name + "]不存在!"
+            log = "数据库[" + req_name + "]不存在!"
             print("★[" + endDate + "] " + log)
             print(
                 "----------------------------------------------------------------------------")
             return
 
-        backup_path = mw.getFatherDir() + '/backup/database/mariadb'
+        backup_path = mw.getBackupDir() + '/database/mariadb'
         if not os.path.exists(backup_path):
             mw.execShell("mkdir -p " + backup_path)
 
@@ -178,7 +179,7 @@ if __name__ == "__main__":
     backup = backupTools()
     type = sys.argv[1]
     if type == 'database':
-        if sys.argv[2].startswith('ALL@'):
+        if sys.argv[2] == 'ALL' or sys.argv[2].startswith('ALL@'):
             backup.backupDatabaseAll(sys.argv[3])
         else:
             backup.backupDatabase(sys.argv[2], sys.argv[3])
