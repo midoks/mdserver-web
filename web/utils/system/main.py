@@ -17,7 +17,7 @@ import psutil
 
 import core.mw as mw
 
-from threading import Thread
+from threading import Thread, Lock
 from time import sleep
 
 def mw_async(f):
@@ -223,20 +223,61 @@ def getBootTime():
     min = math.floor(min - (days * 60 * 24) - (hours * 60))
     return mw.getInfo('已不间断运行: {1}天{2}小时{3}分钟', (str(int(days)), str(int(hours)), str(int(min))))
 
+_CPU_INFO_CACHE = {'time': 0.0, 'value': None}
+_CPU_INFO_CACHE_MIN_INTERVAL = 0.8
+_CPU_INFO_LOCK = Lock()
+
+
 def getCpuInfo(interval=1):
     # 取CPU信息
     cpuCount = psutil.cpu_count()
-    cpuLogicalNum = psutil.cpu_count(logical=False)
-    used = psutil.cpu_percent(interval=interval)
+
     cpuLogicalNum = 0
     if os.path.exists('/proc/cpuinfo'):
         c_tmp = mw.readFile('/proc/cpuinfo')
         d_tmp = re.findall("physical id.+", c_tmp)
         cpuLogicalNum = len(set(d_tmp))
 
-    used_all = psutil.cpu_percent(percpu=True)
     cpu_name = mw.getCpuType() + " * {}".format(cpuLogicalNum)
-    return used, cpuCount, used_all, cpu_name, cpuCount, cpuLogicalNum
+
+    # 非阻塞调用：复用短缓存，避免并发/连续请求把采样窗口压到毫秒级导致瞬时 100%
+    if not interval:
+        with _CPU_INFO_LOCK:
+            now = time.time()
+            cached = _CPU_INFO_CACHE['value']
+            if cached is not None and (now - _CPU_INFO_CACHE['time']) < _CPU_INFO_CACHE_MIN_INTERVAL:
+                return cached
+
+            # 首次非阻塞采样先建立 psutil 基线，避免返回进程启动以来的累计值(常表现为 100%)
+            if cached is None:
+                psutil.cpu_percent(interval=None, percpu=True)
+                zero_all = [0.0 for _ in range(cpuCount or 1)]
+                result = (0.0, cpuCount, zero_all, cpu_name, cpuCount, cpuLogicalNum)
+                _CPU_INFO_CACHE['time'] = now
+                _CPU_INFO_CACHE['value'] = result
+                return result
+
+            # 过期缓存：在锁内做一次非阻塞采样，避免并发采样互相重置基线
+            used_all = psutil.cpu_percent(interval=None, percpu=True)
+            if not isinstance(used_all, list):
+                used_all = [float(used_all)]
+            used = round(sum(used_all) / len(used_all), 2) if used_all else 0.0
+            result = (used, cpuCount, used_all, cpu_name, cpuCount, cpuLogicalNum)
+            _CPU_INFO_CACHE['time'] = time.time()
+            _CPU_INFO_CACHE['value'] = result
+            return result
+
+    # 阻塞采样(如启动预热)不持锁，避免阻塞仪表盘请求
+    used_all = psutil.cpu_percent(interval=interval, percpu=True)
+    if not isinstance(used_all, list):
+        used_all = [float(used_all)]
+    used = round(sum(used_all) / len(used_all), 2) if used_all else 0.0
+    result = (used, cpuCount, used_all, cpu_name, cpuCount, cpuLogicalNum)
+
+    with _CPU_INFO_LOCK:
+        _CPU_INFO_CACHE['time'] = time.time()
+        _CPU_INFO_CACHE['value'] = result
+    return result
 
 def getMemInfo():
     # 取内存信息
