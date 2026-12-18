@@ -1261,14 +1261,20 @@ def setDbBackup():
     cnf.write('[client]\nuser=root\npassword="%s"\nsocket=%s\n' % (rootPwd(), getSocketFile()))
     cnf.close()
 
-    dump_argv = [getServerDir() + '/bin/mysqldump',
-                 '--defaults-file=' + cnf.name,
-                 '--set-gtid-purged=off', '--single-transaction', '-q',
+    mysqldump = getServerDir() + '/bin/mysqldump'
+    dump_argv = [mysqldump, '--defaults-file=' + cnf.name,
+                 '--single-transaction', '-q',
                  '--default-character-set=utf8mb4', name]
 
     err_file = tempfile.NamedTemporaryFile(delete=False)
     err_file.close()
     try:
+        help_proc = subprocess.run([mysqldump, '--no-defaults', '--help'],
+                                   stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT)
+        if b'--set-gtid-purged' in help_proc.stdout:
+            dump_argv.insert(2, '--set-gtid-purged=off')
+
         proc = subprocess.Popen(dump_argv, stdout=subprocess.PIPE,
                                 stderr=open(err_file.name, 'wb'))
     except Exception as e:
