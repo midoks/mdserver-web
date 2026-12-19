@@ -138,7 +138,7 @@ def mongdbClient():
 class backupTools:
 
     def getDbBackupList(self,dbname=''):
-        bkDir = mw.getFatherDir() + '/backup/database/mongodb'
+        bkDir = mw.getBackupDir() + '/database/mongodb'
         if not os.path.isdir(bkDir):
             return []
         blist = os.listdir(bkDir)
@@ -164,6 +164,7 @@ class backupTools:
         backup_bgname = name
         if table_name != '':
             backup_bgname = name+'@'+table_name
+        req_name = name
 
         db_path = mw.getServerDir() + '/mongodb'
         db_name = 'mongodb'
@@ -172,7 +173,7 @@ class backupTools:
         startTime = time.time()
         if not name:
             endDate = time.strftime('%Y/%m/%d %X', time.localtime())
-            log = "数据库[" + name + "]不存在!"
+            log = "数据库[" + req_name + "]不存在!"
             print("★[" + endDate + "] " + log)
             print("----------------------------------------------------------------------------")
             return
@@ -259,7 +260,7 @@ if __name__ == "__main__":
     if stype == 'all':
         backup.backupDatabaseAll(sys.argv[2])
     if stype == 'database':
-        if sys.argv[2].startswith('ALL@'):
+        if sys.argv[2] == 'ALL' or sys.argv[2].startswith('ALL@'):
             backup.backupDatabaseAll(sys.argv[3])
         else:
             backup.backupDatabase(sys.argv[2], sys.argv[3])

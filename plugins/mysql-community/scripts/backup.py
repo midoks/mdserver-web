@@ -28,7 +28,7 @@ python3 /www/server/mdserver-web/plugins/mysql-community/scripts/backup.py  data
 class backupTools:
 
     def getDbBackupList(self,dbname=''):
-        bkDir = mw.getFatherDir() + '/backup/database/mysql-community'
+        bkDir = mw.getBackupDir() + '/database/mysql-community'
         if not os.path.isdir(bkDir):
             return []
         blist = os.listdir(bkDir)
@@ -116,7 +116,7 @@ class backupTools:
             print("----------------------------------------------------------------------------")
             return
 
-        backup_path = mw.getFatherDir() + '/backup/database/mysql-community'
+        backup_path = mw.getBackupDir() + '/database/mysql-community'
         if not os.path.exists(backup_path):
             mw.execShell("mkdir -p " + backup_path)
 
@@ -182,7 +182,7 @@ if __name__ == "__main__":
     backup = backupTools()
     type = sys.argv[1]
     if type == 'database':
-        if sys.argv[2].startswith('ALL@'):
+        if sys.argv[2] == 'ALL' or sys.argv[2].startswith('ALL@'):
             backup.backupDatabaseAll(sys.argv[3])
         else:
             backup.backupDatabase(sys.argv[2], sys.argv[3])
