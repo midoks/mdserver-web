@@ -1068,7 +1068,7 @@ function setLocalImport(db_name){
         });
     }
 
-    function getList(){
+    function getExternalImportList(){
         myPost('get_db_backup_import_list',{}, function(data){
             var rdata = $.parseJSON(data.data);
 
@@ -1113,6 +1113,7 @@ function setLocalImport(db_name){
         content: '<div class="pd15">\
                     <div class="db_list">\
                         <button id="btn_file_upload" class="btn btn-success btn-sm" type="button">从本地上传</button>\
+                        <button id="btn_file_reload" class="btn btn-success btn-sm" type="button">刷新</button>\
                     </div >\
                     <div class="divtable">\
                     <input type="hidden" name="upload_dir" value=""> \
@@ -1141,7 +1142,10 @@ function setLocalImport(db_name){
                 var upload_dir = $('input[name="upload_dir"]').val();
                 uploadDbFiles(upload_dir);
             });
-            getList();
+            getExternalImportList();
+            $('#btn_file_reload').click(function(){
+                getExternalImportList();
+            });
         },
     });    
 }
