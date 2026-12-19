@@ -1081,7 +1081,7 @@ function setLocalImport(db_name){
         });
     }
 
-    var layerIndex = layer.open({
+    layer.open({
         type: 1,
         title: "从文件导入数据",
         area: ['700px', '380px'],
