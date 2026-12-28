@@ -11,9 +11,9 @@ serverPath=$(dirname "$rootPath")
 sourcePath=${serverPath}/source
 sysName=`uname`
 
-version=8.3.37
+version=8.3.38
 PHP_VER=83
-md5_file_ok=0237af84478b7a7649d3964153f1b8653d622550b846f56d63062de683fb86bb
+md5_file_ok=c66ae4a604629c44af9a702a60961053cbc989c3b1796c5d8f525a5a8f0ea415
 Install_php()
 {
 #------------------------ install start ------------------------------------#
